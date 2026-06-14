@@ -2,7 +2,7 @@
 import axios from "axios";
 
 const api = axios.create({
-	baseURL: "http://localhost:8080/api", // Twój backend URL
+	baseURL: "http://localhost:8081/api", // Twój backend URL
 	headers: {
 		"Content-Type": "application/json",
 	},

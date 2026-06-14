@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { UserFormModal, SupportResponseModal } from "@/pages";
+import { AdminAnalytics } from "@/components/elements/AdminAnalytics";
 
 export function AdminPanel() {
 	const [activeTab, setActiveTab] = useState("overview");
@@ -254,7 +255,7 @@ export function AdminPanel() {
 		if (selectedUser) {
 			// Edycja - zaktualizuj istniejącego użytkownika
 			setRecentUsers(prev =>
-				prev.map(u => (u.id === selectedUser.id ? { ...u, ...userData } : u))
+				prev.map(u => (u.id === selectedUser.id ? { ...u, ...userData } : u)),
 			);
 		} else {
 			// Dodawanie - dodaj nowego użytkownika
@@ -281,8 +282,8 @@ export function AdminPanel() {
 		// Zaktualizuj status zgłoszenia na "closed"
 		setSupportTickets(prev =>
 			prev.map(t =>
-				t.id === responseData.ticketId ? { ...t, status: "closed" } : t
-			)
+				t.id === responseData.ticketId ? { ...t, status: "closed" } : t,
+			),
 		);
 	};
 
@@ -326,6 +327,12 @@ export function AdminPanel() {
 					onClick={() => setActiveTab("support")}>
 					<AlertCircle className='h-4 w-4 mr-2' />
 					Support
+				</Button>
+				<Button
+					variant={activeTab === "analytics" ? "default" : "secondary"}
+					onClick={() => setActiveTab("analytics")}>
+					<BarChart3 className='h-4 w-4 mr-2' />
+					Analityka
 				</Button>
 			</div>
 
@@ -669,6 +676,9 @@ export function AdminPanel() {
 					</Card>
 				</div>
 			)}
+
+			{/* Analytics Tab */}
+			{activeTab === "analytics" && <AdminAnalytics />}
 
 			{/* User Form Modal */}
 			<UserFormModal

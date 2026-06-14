@@ -73,8 +73,8 @@ export const CourseCard = ({
 				progress === 0
 					? "border-2 border-blue-300"
 					: progress === 100
-					? "border-2 border-green-300"
-					: ""
+						? "border-2 border-green-300"
+						: ""
 			} ${className}`}
 			onClick={handleClick}>
 			{/* Thumbnail Section */}
@@ -108,13 +108,13 @@ export const CourseCard = ({
 				)}
 
 				{/* Status Badge */}
-				{progress === 0 ? (
+				{progress <= 0 ? (
 					<Badge className='absolute right-2 top-2 bg-blue-500 text-white text-xs sm:text-sm flex items-center gap-1'>
 						<Zap className='h-3 w-3' />
 						Nowy
 					</Badge>
-				) : progress === 100 ? (
-					<Badge className='absolute right-2 top-2 bg-green-500 text-white text-xs sm:text-sm flex items-center gap-1'>
+				) : progress >= 99 ? (
+					<Badge className='absolute right-2 top-2 bg-blue-500 text-white text-xs sm:text-sm flex items-center gap-1'>
 						<CheckCircle className='h-3 w-3' />
 						Ukończone
 					</Badge>
@@ -125,14 +125,11 @@ export const CourseCard = ({
 					<div className='absolute bottom-0 left-0 h-1 w-full bg-gray-300'>
 						<div
 							className='h-full bg-green-500 transition-all duration-300'
-							style={{ width: `${progress}%` }}
+							style={{ width: `${Math.min(progress, 100)}%` }}
 						/>
 					</div>
 				)}
-			</div>
 
-			{/* Content Section */}
-			<div className='p-3 sm:p-4 lg:p-5 flex flex-col h-full'>
 				{/* Category Tag */}
 				{category && (
 					<div className='mb-2'>
@@ -173,71 +170,71 @@ export const CourseCard = ({
 						</span>
 					</div>
 				)}
+			</div>
 
-				{/* Stats Row */}
-				<div className='mb-3 flex flex-wrap items-center gap-2 sm:gap-3 text-xs sm:text-sm text-gray-600'>
-					{rating && (
-						<div className='flex items-center gap-1'>
-							<Star className='h-3 w-3 sm:h-4 sm:w-4 fill-yellow-400 text-yellow-400' />
-							<span className='font-semibold'>{rating.toFixed(1)}</span>
-							{reviewsCount && (
-								<span className='text-gray-500'>
-									({formatStudents(reviewsCount)})
-								</span>
-							)}
-						</div>
-					)}
-
-					{studentsCount && (
-						<div className='flex items-center gap-1'>
-							<Users className='h-3 w-3 sm:h-4 sm:w-4' />
-							<span>{formatStudents(studentsCount)}</span>
-						</div>
-					)}
-
-					{lessonsCount && (
-						<div className='flex items-center gap-1'>
-							<PlayCircle className='h-3 w-3 sm:h-4 sm:w-4' />
-							<span>{lessonsCount} lekcji</span>
-						</div>
-					)}
-				</div>
-
-				{/* Footer: Price and Action */}
-				<div className='flex flex-col sm:flex-row items-end justify-between gap-3 sm:gap-2 border-t pt-3 mt-auto'>
-					<div>
-						{price !== undefined && price !== null ? (
-							price === 0 ? (
-								<span className='text-base sm:text-lg font-bold text-green-600'>
-									Darmowy
-								</span>
-							) : (
-								<span className='text-base sm:text-lg font-bold text-gray-900'>
-									{price} zł
-								</span>
-							)
-						) : null}
+			{/* Stats Row */}
+			<div className='mb-3 flex flex-wrap items-center gap-2 sm:gap-3 text-xs sm:text-sm text-gray-600'>
+				{rating && (
+					<div className='flex items-center gap-1'>
+						<Star className='h-3 w-3 sm:h-4 sm:w-4 fill-yellow-400 text-yellow-400' />
+						<span className='font-semibold'>{rating.toFixed(1)}</span>
+						{reviewsCount && (
+							<span className='text-gray-500'>
+								({formatStudents(reviewsCount)})
+							</span>
+						)}
 					</div>
+				)}
 
-					{isEnrolled ? (
-						<Button
-							size='sm'
-							variant='outline_primary'
-							className='w-full sm:w-auto  text-xs sm:text-sm'
-							onClick={handleContinue}>
-							<PlayCircle className='mr-2 h-4 w-4 sm:h-5 sm:w-5' />
-							Kontynuuj
-						</Button>
-					) : (
-						<Button
-							size='sm'
-							variant='outline'
-							className='w-full sm:w-auto text-xs sm:text-sm'
-							onClick={handleViewMore}>
-							Zobacz więcej
-						</Button>
-					)}
+				{studentsCount && (
+					<div className='flex items-center gap-1'>
+						<Users className='h-3 w-3 sm:h-4 sm:w-4' />
+						<span>{formatStudents(studentsCount)}</span>
+					</div>
+				)}
+
+				{lessonsCount && (
+					<div className='flex items-center gap-1'>
+						<PlayCircle className='h-3 w-3 sm:h-4 sm:w-4' />
+						<span>{lessonsCount} lekcji</span>
+					</div>
+				)}
+			</div>
+
+			{/* Footer: Price and Action */}
+			<div className='flex flex-col sm:flex-row items-end justify-between gap-3 sm:gap-2 border-t pt-3 mt-auto'>
+				<div>
+					{price !== undefined && price !== null ? (
+						price === 0 ? (
+							<span className='text-base sm:text-lg font-bold text-green-600'>
+								Darmowy
+							</span>
+						) : (
+							<span className='text-base sm:text-lg font-bold text-gray-900'>
+								{price} zł
+							</span>
+						)
+					) : null}
 				</div>
+
+				{isEnrolled ? (
+					<Button
+						size='sm'
+						variant='outline_primary'
+						className='w-full sm:w-auto  text-xs sm:text-sm'
+						onClick={handleContinue}>
+						<PlayCircle className='mr-2 h-4 w-4 sm:h-5 sm:w-5' />
+						Kontynuuj
+					</Button>
+				) : (
+					<Button
+						size='sm'
+						variant='outline'
+						className='w-full sm:w-auto text-xs sm:text-sm'
+						onClick={handleViewMore}>
+						Zobacz więcej
+					</Button>
+				)}
 			</div>
 		</Card>
 	);

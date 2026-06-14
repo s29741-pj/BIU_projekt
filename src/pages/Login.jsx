@@ -1,9 +1,11 @@
-﻿import React from "react";
-import { useNavigate } from "react-router-dom";
+﻿import { useNavigate } from "react-router-dom";
+import { useForm } from "react-hook-form";
 import { useAuth } from "@/context";
-
+import logo from "@/assets/logo.svg";
+import googleIcon from "@/assets/google_icon.svg";
 import {
 	Field,
+	FieldError,
 	FieldGroup,
 	FieldSet,
 	ItemMedia,
@@ -12,59 +14,29 @@ import {
 } from "@/components/ui";
 
 export function Login() {
-	//? navigation in Menu.jsx
 	const navigate = useNavigate();
 	const { login } = useAuth();
-	const [email, setEmail] = React.useState("");
-	const [password, setPassword] = React.useState("");
-	const [isSubmitting, setIsSubmitting] = React.useState(false);
 
-	const handleLogin = async e => {
-		e.preventDefault();
+	const {
+		register,
+		handleSubmit,
+		formState: { errors, isSubmitting },
+	} = useForm({
+		defaultValues: { email: "", password: "" },
+	});
 
-		setIsSubmitting(true);
+	const onSubmit = async ({ email, password }) => {
 		const result = await login(email, password);
-		setIsSubmitting(false);
-
-		if (result.success) {
-			navigate("/dashboard");
-		}
+		if (result.success) navigate("/dashboard");
 	};
-
-	// const handleLogin = e => {
-	// 	e.preventDefault();
-	// 	// console.log(email);
-	// 	// console.log(password);
-	// 	if (!email || !password) {
-	// 		toast.error("Wypełnij wszystkie pola");
-	// 		return;
-	// 	}
-
-	// 	authService
-	// 		.login(email, password)
-	// 		.then(response => {
-	// 			// Zakładamy, że odpowiedź zawiera token
-	// 			console.log(response.data);
-	// 			const { accessToken } = response.data;
-	// 			localStorage.setItem("accessToken", accessToken);
-	// 			// navigate("/dashboard");
-	// 			toast.success("Zalogowano pomyślnie");
-	// 			// window.location.reload();
-	// 		})
-	// 		.catch(error => {
-	// 			toast.error(
-	// 				"Błąd logowania: " + error.response?.data?.message || error.message
-	// 			);
-	// 		});
-	// };
 
 	return (
 		<div className='w-full flex flex-col items-center'>
 			<ItemMedia variant='image_md'>
-				<img src='src\assets\logo.svg' alt='' />
+				<img src={logo} alt='Logo' />
 			</ItemMedia>
 			<div className='w-full h-full'>
-				<form onSubmit={handleLogin}>
+				<form onSubmit={handleSubmit(onSubmit)}>
 					<FieldGroup className='h-4/5 justify-between'>
 						<FieldSet>
 							<Field>
@@ -72,22 +44,36 @@ export function Login() {
 									id='username'
 									type='email'
 									placeholder='login'
-									value={email}
-									onChange={e => setEmail(e.target.value)}
 									disabled={isSubmitting}
-									required
+									{...register("email", {
+										required: "Podaj adres e-mail",
+										pattern: {
+											value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+											message: "Nieprawidłowy adres e-mail",
+										},
+									})}
 								/>
+								{errors.email && (
+									<FieldError>{errors.email.message}</FieldError>
+								)}
 							</Field>
 							<Field>
 								<Input
 									id='password'
 									type='password'
 									placeholder='hasło'
-									value={password}
-									onChange={e => setPassword(e.target.value)}
 									disabled={isSubmitting}
-									required
+									{...register("password", {
+										required: "Podaj hasło",
+										minLength: {
+											value: 6,
+											message: "Hasło musi mieć co najmniej 6 znaków",
+										},
+									})}
 								/>
+								{errors.password && (
+									<FieldError>{errors.password.message}</FieldError>
+								)}
 							</Field>
 							<Field>
 								<Button
@@ -95,19 +81,16 @@ export function Login() {
 									variant='outline_primary'
 									type='submit'
 									disabled={isSubmitting}>
-									Zaloguj
+									{isSubmitting ? "Logowanie..." : "Zaloguj"}
 								</Button>
 							</Field>
 							<Field orientation='horizontal'>
 								<Button
 									variant='outline_icon'
 									size='icon-rect'
+									type='button'
 									disabled={isSubmitting}>
-									<img
-										className='size-12'
-										src='src\assets\google_icon.svg'
-										alt=''
-									/>
+									<img className='size-12' src={googleIcon} alt='Google' />
 								</Button>
 							</Field>
 						</FieldSet>

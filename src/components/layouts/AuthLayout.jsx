@@ -5,7 +5,7 @@
 	useSearchParams,
 } from "react-router-dom";
 import { Toaster } from "@/components/ui";
-import { toast } from "sonner";
+// import { toast } from "sonner";
 import { AuthenticatedHeader, Footer } from "@/components/elements";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Profile, Settings, Support } from "@/pages";
@@ -54,7 +54,7 @@ export function AuthLayout() {
 		const newSearch = newSearchParams.toString();
 		navigate(
 			`${location.pathname}${newSearch ? `?${newSearch}` : ""}`,
-			{ replace: true, state: {} } // Wyczyść też state
+			{ replace: true, state: {} }, // Wyczyść też state
 		);
 		setSelectedCourse(null);
 	};

@@ -7,3 +7,5 @@ export { Footer } from "./Footer";
 export { PublicHeader } from "./PublicHeader";
 export { CourseDetailsModal } from "./CourseDetailsModal";
 export { QuizDisplay } from "./QuizDisplay.jsx";
+export { GamificationPanel } from "./GamificationPanel";
+export { AdminAnalytics } from "./AdminAnalytics";

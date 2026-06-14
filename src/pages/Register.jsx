@@ -1,19 +1,12 @@
-﻿import React from "react";
-import { toast } from "sonner";
-import { useNavigate } from "react-router-dom";
+﻿import { useNavigate } from "react-router-dom";
+import { useForm } from "react-hook-form";
 import { useAuth } from "@/context";
-
+import logo from "@/assets/logo.svg";
 import {
 	Field,
-	FieldDescription,
+	FieldError,
 	FieldGroup,
-	FieldLabel,
 	FieldSet,
-	Item,
-	ItemActions,
-	ItemContent,
-	ItemDescription,
-	ItemTitle,
 	ItemMedia,
 	Input,
 	Button,
@@ -21,55 +14,38 @@ import {
 
 export function Register() {
 	const navigate = useNavigate();
-	const { register } = useAuth();
-	const [firstName, setFirstName] = React.useState("");
-	const [lastName, setLastName] = React.useState("");
-	const [email, setEmail] = React.useState("");
-	const [password, setPassword] = React.useState("");
-	const [passwordRepeat, setPasswordRepeat] = React.useState("");
-	const [isSubmitting, setIsSubmitting] = React.useState(false);
+	const { register: registerUser } = useAuth();
 
-	const handleRegister = async e => {
-		e.preventDefault();
-		// console.log("Registering user:", userData);
+	const {
+		register,
+		handleSubmit,
+		watch,
+		formState: { errors, isSubmitting },
+	} = useForm({
+		defaultValues: {
+			firstName: "",
+			lastName: "",
+			email: "",
+			password: "",
+			passwordRepeat: "",
+		},
+	});
 
-		if (password !== passwordRepeat) {
-			toast.error("Hasła nie są zgodne");
-			return;
-		}
-		const userData = {
-			firstName,
-			lastName,
-			email,
-			password,
-		};
+	// watch("password") daje aktualną wartość do walidacji potwierdzenia
+	const password = watch("password");
 
-		setIsSubmitting(true);
-		const result = await register(userData);
-		setIsSubmitting(false);
-
-		console.log(result);
-
-		// console.log(result);
-
-		// if (result.created) {
-		// 	toast.success("Zarejestrowano pomyślnie");
-		// 	navigate("/dashboard");
-		// } else {
-		// 	toast.error("Rejestracja nie powiodła się");
-		// }
-
-		// toast.success("Wysłano potwierdzenie rejestracji");
-		// navigate("/");
-		// Handle login logic here
+	const onSubmit = async ({ firstName, lastName, email, password }) => {
+		const result = await registerUser({ firstName, lastName, email, password });
+		if (result?.success) navigate("/");
 	};
+
 	return (
 		<div className='w-full flex flex-col items-center'>
 			<ItemMedia variant='image_md'>
-				<img src='src\assets\logo.svg' alt='' />
+				<img src={logo} alt='Logo' />
 			</ItemMedia>
 			<div className='w-full h-full'>
-				<form onSubmit={handleRegister}>
+				<form onSubmit={handleSubmit(onSubmit)}>
 					<FieldGroup className='h-4/5 justify-between'>
 						<FieldSet>
 							<Field>
@@ -77,60 +53,96 @@ export function Register() {
 									id='name'
 									type='text'
 									placeholder='imię'
-									value={firstName}
-									onChange={e => setFirstName(e.target.value)}
 									disabled={isSubmitting}
-									required
+									{...register("firstName", {
+										required: "Podaj imię",
+										minLength: {
+											value: 2,
+											message: "Imię musi mieć co najmniej 2 znaki",
+										},
+									})}
 								/>
+								{errors.firstName && (
+									<FieldError>{errors.firstName.message}</FieldError>
+								)}
 							</Field>
 							<Field>
 								<Input
 									id='surname'
 									type='text'
 									placeholder='nazwisko'
-									value={lastName}
-									onChange={e => setLastName(e.target.value)}
 									disabled={isSubmitting}
-									required
+									{...register("lastName", {
+										required: "Podaj nazwisko",
+										minLength: {
+											value: 2,
+											message: "Nazwisko musi mieć co najmniej 2 znaki",
+										},
+									})}
 								/>
+								{errors.lastName && (
+									<FieldError>{errors.lastName.message}</FieldError>
+								)}
 							</Field>
 							<Field>
 								<Input
 									id='email'
 									type='email'
 									placeholder='email'
-									value={email}
-									onChange={e => setEmail(e.target.value)}
 									disabled={isSubmitting}
-									required
+									{...register("email", {
+										required: "Podaj adres e-mail",
+										pattern: {
+											value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+											message: "Nieprawidłowy adres e-mail",
+										},
+									})}
 								/>
+								{errors.email && (
+									<FieldError>{errors.email.message}</FieldError>
+								)}
 							</Field>
 							<Field>
 								<Input
 									id='password'
 									type='password'
 									placeholder='hasło'
-									value={password}
-									onChange={e => setPassword(e.target.value)}
 									disabled={isSubmitting}
-									required
+									{...register("password", {
+										required: "Podaj hasło",
+										minLength: {
+											value: 6,
+											message: "Hasło musi mieć co najmniej 6 znaków",
+										},
+									})}
 								/>
+								{errors.password && (
+									<FieldError>{errors.password.message}</FieldError>
+								)}
+							</Field>
+							<Field>
 								<Input
 									id='password_repeat'
 									type='password'
 									placeholder='potwierdź hasło'
-									value={passwordRepeat}
-									onChange={e => setPasswordRepeat(e.target.value)}
 									disabled={isSubmitting}
-									required
+									{...register("passwordRepeat", {
+										required: "Potwierdź hasło",
+										validate: value =>
+											value === password || "Hasła nie są zgodne",
+									})}
 								/>
+								{errors.passwordRepeat && (
+									<FieldError>{errors.passwordRepeat.message}</FieldError>
+								)}
 							</Field>
 							<Field>
 								<Button
 									id='register_submit'
 									variant='outline_primary'
-									type='submit'>
-									Zarejestruj
+									type='submit'
+									disabled={isSubmitting}>
+									{isSubmitting ? "Rejestrowanie..." : "Zarejestruj"}
 								</Button>
 							</Field>
 						</FieldSet>

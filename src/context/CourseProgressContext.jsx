@@ -1,103 +1,84 @@
-﻿import { createContext, useState, useEffect, useCallback } from "react";
+﻿import { createContext, useCallback } from "react";
+import { useLocalStorage } from "@/hooks";
 
 const CourseProgressContext = createContext(null);
 
 export function CourseProgressProvider({ children }) {
-	const [courseProgress, setCourseProgress] = useState(() => {
-		const saved = localStorage.getItem("courseProgress");
-		return saved ? JSON.parse(saved) : {};
-	});
+	const [courseProgress, setCourseProgress] = useLocalStorage(
+		"courseProgress",
+		{},
+	);
 
-	// Zapisz progress do localStorage
-	useEffect(() => {
-		localStorage.setItem("courseProgress", JSON.stringify(courseProgress));
-	}, [courseProgress]);
+	const markLessonAsCompleted = useCallback(
+		(courseId, lessonId) => {
+			setCourseProgress(prev => {
+				const courseKey = `course_${courseId}`;
+				const current = prev[courseKey] || {
+					completedLessons: [],
+					quizCompleted: false,
+				};
+				return {
+					...prev,
+					[courseKey]: {
+						...current,
+						completedLessons: [
+							...new Set([...current.completedLessons, lessonId]),
+						],
+					},
+				};
+			});
+		},
+		[setCourseProgress],
+	);
 
-	// Oznacz lekcję jako ukończoną i zwiększ progress
-	const markLessonAsCompleted = useCallback((courseId, lessonId) => {
-		setCourseProgress(prev => {
-			const courseKey = `course_${courseId}`;
-			const currentCourse = prev[courseKey] || {
-				completedLessons: [],
-				progress: 0,
-				quizCompleted: false,
-			};
+	const markQuizAsCompleted = useCallback(
+		courseId => {
+			setCourseProgress(prev => {
+				const courseKey = `course_${courseId}`;
+				const current = prev[courseKey] || {
+					completedLessons: [],
+					quizCompleted: false,
+				};
+				return {
+					...prev,
+					[courseKey]: { ...current, quizCompleted: true },
+				};
+			});
+		},
+		[setCourseProgress],
+	);
 
-			// Dodaj lekcję do listy ukończonych (unikaj duplikatów)
-			const completedLessons = [
-				...new Set([...currentCourse.completedLessons, lessonId]),
-			];
-
-			return {
-				...prev,
-				[courseKey]: {
-					...currentCourse,
-					completedLessons,
-				},
-			};
-		});
-	}, []);
-
-	// Oblicz progress kursu na podstawie liczby ukończonych lekcji (bez quizu)
 	const getCourseProgress = useCallback(
 		(courseId, totalLessons) => {
-			const courseKey = `course_${courseId}`;
-			const course = courseProgress[courseKey];
-
+			const course = courseProgress[`course_${courseId}`];
 			if (!course) return 0;
 
-			// Liczymy tylko lekcje, nie liczymy quizu (ostatnia lekcja zwykle)
 			const nonQuizLessons = totalLessons - 1;
 			if (nonQuizLessons === 0) return 0;
 
 			const completedNonQuiz = course.completedLessons.filter(
-				id => !id.toString().endsWith("5") // Quizy zwykle mają id kończące się na 5
+				id => !id.toString().endsWith("5"),
 			).length;
 
 			return Math.round((completedNonQuiz / nonQuizLessons) * 100);
 		},
-		[courseProgress]
+		[courseProgress],
 	);
 
-	// Oznacz quiz jako ukończony i ustaw kurs na 100%
-	const markQuizAsCompleted = useCallback(courseId => {
-		setCourseProgress(prev => {
-			const courseKey = `course_${courseId}`;
-			const currentCourse = prev[courseKey] || {
-				completedLessons: [],
-				progress: 0,
-				quizCompleted: false,
-			};
-
-			return {
-				...prev,
-				[courseKey]: {
-					...currentCourse,
-					quizCompleted: true,
-				},
-			};
-		});
-	}, []);
-
-	// Sprawdź czy quiz jest ukończony
 	const isQuizCompleted = useCallback(
-		courseId => {
-			const courseKey = `course_${courseId}`;
-			return courseProgress[courseKey]?.quizCompleted || false;
-		},
-		[courseProgress]
+		courseId => courseProgress[`course_${courseId}`]?.quizCompleted ?? false,
+		[courseProgress],
 	);
-
-	const value = {
-		courseProgress,
-		markLessonAsCompleted,
-		markQuizAsCompleted,
-		getCourseProgress,
-		isQuizCompleted,
-	};
 
 	return (
-		<CourseProgressContext.Provider value={value}>
+		<CourseProgressContext.Provider
+			value={{
+				courseProgress,
+				markLessonAsCompleted,
+				markQuizAsCompleted,
+				getCourseProgress,
+				isQuizCompleted,
+			}}>
 			{children}
 		</CourseProgressContext.Provider>
 	);

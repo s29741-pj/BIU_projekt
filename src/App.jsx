@@ -1,7 +1,4 @@
-// import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-// import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
-// import { useAuth } from "../hooks/useAuth";
-
+import { lazy, Suspense } from "react";
 import {
 	BrowserRouter,
 	Routes,
@@ -11,58 +8,56 @@ import {
 } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import { CourseProgressProvider } from "./context/CourseProgressContext";
-
-// Layouts
 import { PublicLayout, AuthLayout } from "@/components/layouts";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { PageLoader } from "@/components/PageLoader";
 
-// Pages
-import {
-	PublicMenu,
-	Dashboard,
-	CourseLibrary,
-	AdminPanel,
-	AuthorPanel,
-	CourseEditor,
-	CoursePreviewPage,
-	CoursePlayerPage,
-} from "@/pages";
+// Lazy-loaded pages — każda strona ładuje się tylko gdy jest potrzebna
+const PublicMenu      = lazy(() => import("@/pages/PublicMenu").then(m => ({ default: m.PublicMenu })));
+const Dashboard       = lazy(() => import("@/pages/Dashboard").then(m => ({ default: m.Dashboard })));
+const CourseLibrary   = lazy(() => import("@/pages/CourseLibrary").then(m => ({ default: m.CourseLibrary })));
+const AdminPanel      = lazy(() => import("@/pages/AdminPanel").then(m => ({ default: m.AdminPanel })));
+const AuthorPanel     = lazy(() => import("@/pages/AuthorPanel").then(m => ({ default: m.AuthorPanel })));
+const CourseEditor    = lazy(() => import("@/pages/CourseEditor").then(m => ({ default: m.CourseEditor })));
+const CoursePreviewPage = lazy(() => import("@/pages/CoursePreviewPage").then(m => ({ default: m.CoursePreviewPage })));
+const CoursePlayerPage  = lazy(() => import("@/pages/CoursePlayerPage").then(m => ({ default: m.CoursePlayerPage })));
+
+// Wrapper łączący Suspense z ErrorBoundary dla każdej strony
+function LazyPage({ children }) {
+	return (
+		<ErrorBoundary>
+			<Suspense fallback={<PageLoader />}>
+				{children}
+			</Suspense>
+		</ErrorBoundary>
+	);
+}
 
 function App() {
 	return (
 		<CourseProgressProvider>
 			<BrowserRouter>
 				<Routes>
-					{/* public pages */}
+					{/* Strony publiczne */}
 					<Route element={<PublicRoute />}>
 						<Route element={<PublicLayout />}>
-							<Route path='/' element={<PublicMenu />} />
-							<Route path='/login' element={<PublicMenu />} />{" "}
-							{/* Modal nad Menu */}
-							<Route path='/register' element={<PublicMenu />} />{" "}
-							{/* Modal nad Menu */}
+							<Route path="/" element={<LazyPage><PublicMenu /></LazyPage>} />
+							<Route path="/login" element={<LazyPage><PublicMenu /></LazyPage>} />
+							<Route path="/register" element={<LazyPage><PublicMenu /></LazyPage>} />
 						</Route>
 					</Route>
 
-					{/* protected pages */}
+					{/* Strony chronione */}
 					<Route element={<ProtectedRoute />}>
 						<Route element={<AuthLayout />}>
-							<Route path='/dashboard' element={<Dashboard />} />
-							<Route path='/library' element={<CourseLibrary />} />
-							<Route path='/admin' element={<AdminPanel />} />
-							<Route path='/author' element={<AuthorPanel />} />
-							<Route
-								path='/author/courses/:courseId/edit'
-								element={<CourseEditor />}
-							/>
-							<Route path='/author/courses/new' element={<CourseEditor />} />
-							<Route
-								path='/author/courses/:courseId/preview'
-								element={<CoursePreviewPage />}
-							/>
-							<Route
-								path='/course/:courseId/watch'
-								element={<CoursePlayerPage />}
-							/>
+							<Route path="/dashboard" element={<LazyPage><Dashboard /></LazyPage>} />
+							<Route path="/library" element={<LazyPage><CourseLibrary /></LazyPage>} />
+							<Route path="/admin" element={<LazyPage><AdminPanel /></LazyPage>} />
+							<Route path="/author" element={<LazyPage><AuthorPanel /></LazyPage>} />
+							<Route path="/author/courses/:courseId/edit" element={<LazyPage><CourseEditor /></LazyPage>} />
+							<Route path="/author/courses/new" element={<LazyPage><CourseEditor /></LazyPage>} />
+							<Route path="/author/courses/:courseId/preview" element={<LazyPage><CoursePreviewPage /></LazyPage>} />
+							<Route path="/course/:courseId/watch" element={<LazyPage><CoursePlayerPage /></LazyPage>} />
 						</Route>
 					</Route>
 				</Routes>
@@ -70,35 +65,19 @@ function App() {
 		</CourseProgressProvider>
 	);
 }
-// protected paths
+
 function ProtectedRoute() {
 	const { isAuthenticated, isLoading } = useAuth();
 
-	if (isLoading) {
-		return (
-			<div className='flex items-center justify-center h-screen'>
-				Ładowanie...
-			</div>
-		);
-	}
-
-	return isAuthenticated ? <Outlet /> : <Navigate to='/login' replace />;
+	if (isLoading) return <PageLoader />;
+	return isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />;
 }
 
-// public paths
 function PublicRoute() {
 	const { isAuthenticated, isLoading } = useAuth();
 
-	if (isLoading) {
-		return (
-			<div className='flex items-center justify-center h-screen'>
-				Ładowanie...
-			</div>
-		);
-	}
-
-	// Jeśli zalogowany, przekieruj na dashboard
-	return !isAuthenticated ? <Outlet /> : <Navigate to='/dashboard' replace />;
+	if (isLoading) return <PageLoader />;
+	return !isAuthenticated ? <Outlet /> : <Navigate to="/dashboard" replace />;
 }
 
 export default App;
