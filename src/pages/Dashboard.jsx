@@ -1,4 +1,5 @@
-﻿import { useSearchParams, useNavigate, useLocation } from "react-router-dom";
+﻿import { useMemo, useCallback } from "react";
+import { useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
 	CoursePreview,
@@ -20,54 +21,75 @@ export function Dashboard() {
 		queryFn: () => coursesService.getEnrolled().then(r => r.data),
 	});
 
-	const enrolledCourses = courses.map(course => ({
-		...course,
-		progress: getCourseProgress(course.id, course.lessonsCount),
-	}));
+	// useMemo — przelicza tylko gdy courses lub courseProgress się zmienią
+	const enrolledCourses = useMemo(
+		() =>
+			courses.map(course => ({
+				...course,
+				progress: getCourseProgress(course.id, course.lessonsCount),
+			})),
+		[courses, getCourseProgress, courseProgress],
+	);
 
-	const filteredCourses = enrolledCourses.filter(course => {
+	// useMemo — filtruje tylko gdy enrolledCourses lub filtry się zmienią
+	const filteredCourses = useMemo(() => {
 		const category = searchParams.get("category");
 		const level = searchParams.get("level");
 		const progress = searchParams.get("progress");
+		const search = searchParams.get("search")?.toLowerCase();
 
-		if (category && course.category !== category) return false;
-		if (level && course.level !== level) return false;
-		if (progress === "Nierozpoczęte" && course.progress !== 0) return false;
-		if (
-			progress === "W trakcie" &&
-			(course.progress === 0 || course.progress === 100)
-		)
-			return false;
-		if (progress === "Ukończone" && course.progress !== 100) return false;
-		return true;
-	});
+		return enrolledCourses.filter(course => {
+			if (category && course.category !== category) return false;
+			if (level && course.level !== level) return false;
+			if (progress === "Nierozpoczęte" && course.progress !== 0) return false;
+			if (
+				progress === "W trakcie" &&
+				(course.progress === 0 || course.progress === 100)
+			)
+				return false;
+			if (progress === "Ukończone" && course.progress !== 100) return false;
+			if (
+				search &&
+				!course.title.toLowerCase().includes(search) &&
+				!course.instructor?.toLowerCase().includes(search)
+			)
+				return false;
+			return true;
+		});
+	}, [enrolledCourses, searchParams]);
 
-	const coursePreviewData = enrolledCourses[0]
-		? {
-				...enrolledCourses[0],
-				totalLessons: enrolledCourses[0].lessonsCount,
-				completedLessons: Math.round(
-					((enrolledCourses[0].progress || 0) *
-						enrolledCourses[0].lessonsCount) /
-						100,
-				),
-				lastWatched: `Lekcja ${Math.round(
-					((enrolledCourses[0].progress || 0) *
-						enrolledCourses[0].lessonsCount) /
-						100,
-				)}: Kontynuuj naukę`,
-			}
-		: null;
+	const coursePreviewData = useMemo(() => {
+		const first = enrolledCourses[0];
+		if (!first) return null;
+		const completed = Math.round(
+			((first.progress || 0) * first.lessonsCount) / 100,
+		);
+		return {
+			...first,
+			totalLessons: first.lessonsCount,
+			completedLessons: completed,
+			lastWatched: `Lekcja ${completed}: Kontynuuj naukę`,
+		};
+	}, [enrolledCourses]);
 
-	const handleCourseClick = courseId => {
-		const course = courses.find(c => c.id === courseId);
-		const next = new URLSearchParams(searchParams);
-		next.set("modal", "course");
-		next.set("courseId", courseId);
-		navigate(`${location.pathname}?${next.toString()}`, { state: { course } });
-	};
+	// useCallback — stabilne referencje, CourseCard nie rerenderuje się przez zmianę funkcji
+	const handleCourseClick = useCallback(
+		courseId => {
+			const course = courses.find(c => c.id === courseId);
+			const next = new URLSearchParams(searchParams);
+			next.set("modal", "course");
+			next.set("courseId", courseId);
+			navigate(`${location.pathname}?${next.toString()}`, {
+				state: { course },
+			});
+		},
+		[courses, searchParams, navigate, location.pathname],
+	);
 
-	const handleContinue = courseId => navigate(`/course/${courseId}/watch`);
+	const handleContinue = useCallback(
+		courseId => navigate(`/course/${courseId}/watch`),
+		[navigate],
+	);
 
 	if (isLoading) {
 		return (
@@ -79,7 +101,6 @@ export function Dashboard() {
 
 	return (
 		<div className='container mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10 text-left'>
-			{/* Panel gamifikacji */}
 			<GamificationPanel
 				courses={enrolledCourses}
 				courseProgress={courseProgress}

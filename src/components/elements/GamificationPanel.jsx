@@ -1,4 +1,5 @@
 import { useGamificationStats } from "@/hooks/useGamificationStats";
+import { Tooltip } from "@/components/portal";
 
 export function GamificationPanel({ courses = [], courseProgress = {} }) {
 	const { stats, unlockedBadges, lockedBadges, levelInfo } =
@@ -69,26 +70,26 @@ export function GamificationPanel({ courses = [], courseProgress = {} }) {
 				</p>
 				<div className='flex flex-wrap gap-2'>
 					{unlockedBadges.map(badge => (
-						<div
-							key={badge.id}
-							title={badge.description}
-							className='flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 border border-blue-200 cursor-default'>
-							<span className='text-base'>{badge.icon}</span>
-							<span className='text-xs font-medium text-blue-700'>
-								{badge.label}
-							</span>
-						</div>
+						<Tooltip key={badge.id} content={badge.description}>
+							<div className='flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 border border-blue-200 cursor-default'>
+								<span className='text-base'>{badge.icon}</span>
+								<span className='text-xs font-medium text-blue-700'>
+									{badge.label}
+								</span>
+							</div>
+						</Tooltip>
 					))}
 					{lockedBadges.map(badge => (
-						<div
+						<Tooltip
 							key={badge.id}
-							title={`Zablokowane: ${badge.description}`}
-							className='flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-50 border border-gray-200 opacity-40 cursor-default select-none'>
-							<span className='text-base grayscale'>{badge.icon}</span>
-							<span className='text-xs font-medium text-gray-500'>
-								{badge.label}
-							</span>
-						</div>
+							content={`Zablokowane: ${badge.description}`}>
+							<div className='flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-50 border border-gray-200 opacity-40 cursor-default select-none'>
+								<span className='text-base grayscale'>{badge.icon}</span>
+								<span className='text-xs font-medium text-gray-500'>
+									{badge.label}
+								</span>
+							</div>
+						</Tooltip>
 					))}
 				</div>
 			</div>

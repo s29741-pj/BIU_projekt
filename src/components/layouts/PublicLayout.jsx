@@ -17,7 +17,9 @@ export function PublicLayout() {
 			<PublicHeader />
 
 			{/* Tu renderują się strony (Menu, etc) */}
-			<main className='flex-1'>
+			<main
+				key={location.pathname}
+				className='flex-1 animate-in fade-in-0 slide-in-from-bottom-2 duration-200'>
 				<Outlet />
 			</main>
 

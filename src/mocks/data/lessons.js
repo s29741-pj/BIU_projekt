@@ -72,6 +72,73 @@ export const lessonsByCourse = {
 			passingScore: 70,
 			order: 5,
 		},
+		{
+			id: 106,
+			courseId: 1,
+			type: "codelab",
+			title: "Laboratorium: Funkcje tablicowe",
+			language: "javascript",
+			content: `Zaimplementuj trzy funkcje do pracy z tablicami:
+
+1. sumArray(arr) — zwraca sumę wszystkich liczb w tablicy
+2. filterEven(arr) — zwraca nową tablicę zawierającą tylko liczby parzyste
+3. doubleValues(arr) — zwraca nową tablicę z podwojonymi wartościami`,
+			examples: [
+				{ input: "sumArray([1, 2, 3, 4])", output: "10" },
+				{ input: "filterEven([1, 2, 3, 4, 5, 6])", output: "[2, 4, 6]" },
+				{ input: "doubleValues([1, 2, 3])", output: "[2, 4, 6]" },
+			],
+			hint: "Użyj metod tablicowych: reduce(), filter() i map(). Liczba parzysta to taka, dla której n % 2 === 0.",
+			starterCode: `function sumArray(arr) {
+  // Twój kod tutaj
+}
+
+function filterEven(arr) {
+  // Twój kod tutaj
+}
+
+function doubleValues(arr) {
+  // Twój kod tutaj
+}`,
+			tests: [
+				{
+					description: "sumArray zwraca sumę elementów",
+					call: "sumArray([1, 2, 3, 4])",
+					expected: 10,
+				},
+				{
+					description: "sumArray działa z pustą tablicą",
+					call: "sumArray([])",
+					expected: 0,
+				},
+				{
+					description: "sumArray działa z liczbami ujemnymi",
+					call: "sumArray([-1, -2, 3])",
+					expected: 0,
+				},
+				{
+					description: "filterEven zwraca parzyste",
+					call: "filterEven([1, 2, 3, 4, 5, 6])",
+					expected: [2, 4, 6],
+				},
+				{
+					description: "filterEven działa bez parzystych",
+					call: "filterEven([1, 3, 5])",
+					expected: [],
+				},
+				{
+					description: "doubleValues podwaja wartości",
+					call: "doubleValues([1, 2, 3])",
+					expected: [2, 4, 6],
+				},
+				{
+					description: "doubleValues nie modyfikuje oryginału",
+					call: "(() => { const a = [1,2,3]; doubleValues(a); return a; })()",
+					expected: [1, 2, 3],
+				},
+			],
+			order: 6,
+		},
 	],
 	2: [
 		{
@@ -356,5 +423,68 @@ export const lessonsByCourse = {
 	],
 };
 
-export const getLessonsByCourseId = courseId =>
-	lessonsByCourse[Number(courseId)] ?? [];
+export const getLessonsByCourseId = courseId => {
+	const id = Number(courseId);
+	const lessons = lessonsByCourse[id] ?? [];
+	const courseAssignments = assignments[id] ?? [];
+	return [...lessons, ...courseAssignments].sort((a, b) => a.order - b.order);
+};
+
+// Zadania praktyczne dla kursów 1 i 2
+export const assignments = {
+	1: [
+		{
+			id: 1001,
+			courseId: 1,
+			type: "assignment",
+			title: "Zadanie: Kalkulator w JavaScript",
+			content: `Stwórz prosty kalkulator w czystym JavaScript obsługujący działania: +, -, *, /.
+
+Wymagania:
+- Obsługa błędu dzielenia przez zero
+- Historia ostatnich 5 obliczeń
+- Walidacja danych wejściowych
+- Czytelny kod z komentarzami
+
+Prześlij plik .js lub archiwum .zip z projektem.`,
+			order: 6,
+		},
+		{
+			id: 1002,
+			courseId: 1,
+			type: "assignment",
+			title: "Zadanie: Tablica TODO z localStorage",
+			content: `Zbuduj aplikację TODO z persystencją danych w localStorage.
+
+Wymagania:
+- Dodawanie i usuwanie zadań
+- Oznaczanie jako ukończone
+- Filtrowanie (wszystkie / aktywne / ukończone)
+- Dane zapisywane między sesjami
+
+Prześlij plik HTML z wbudowanym CSS i JS.`,
+			order: 7,
+		},
+	],
+	2: [
+		{
+			id: 2001,
+			courseId: 2,
+			type: "assignment",
+			title: "Zadanie: Komponent formularza w React",
+			content: `Stwórz komponent formularza rejestracji z walidacją.
+
+Wymagania:
+- Pola: imię, email, hasło, potwierdzenie hasła
+- Walidacja w czasie rzeczywistym (React Hook Form lub własna)
+- Komunikaty błędów przy każdym polu
+- Przycisk submit aktywny tylko gdy formularz jest poprawny
+
+Prześlij archiwum .zip z projektem (bez node_modules).`,
+			order: 6,
+		},
+	],
+};
+
+export const getAssignmentsByCourseId = courseId =>
+	assignments[Number(courseId)] ?? [];

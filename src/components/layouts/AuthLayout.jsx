@@ -65,7 +65,8 @@ export function AuthLayout() {
 			<AuthenticatedHeader />
 
 			<main
-				className={`flex-1 transition-opacity duration-200 ${
+				key={location.pathname}
+				className={`flex-1 animate-in fade-in-0 slide-in-from-bottom-2 duration-200 ${
 					isModalOpen ? "opacity-50 pointer-events-none" : ""
 				}`}>
 				<Outlet />

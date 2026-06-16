@@ -20,9 +20,12 @@ import {
 	AlertCircle,
 	BarChart3,
 	Download,
+	FileText,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
+import { AssignmentReview } from "@/components/elements";
+import { getAssignmentsByCourseId } from "@/mocks/data/lessons";
 
 export function AuthorPanel() {
 	const [activeTab, setActiveTab] = useState("courses"); // courses, analytics, earnings
@@ -182,7 +185,7 @@ export function AuthorPanel() {
 	const handleDeleteCourse = (courseId, courseName) => {
 		if (
 			confirm(
-				`Czy na pewno chcesz usunąć kurs "${courseName}"? Ta akcja jest nieodwracalna!`
+				`Czy na pewno chcesz usunąć kurs "${courseName}"? Ta akcja jest nieodwracalna!`,
 			)
 		) {
 			toast.success("Kurs został usunięty");
@@ -255,6 +258,12 @@ export function AuthorPanel() {
 					onClick={() => setActiveTab("earnings")}>
 					<DollarSign className='h-4 w-4 mr-2' />
 					Przychody
+				</Button>
+				<Button
+					variant={activeTab === "assignments" ? "default" : "secondary"}
+					onClick={() => setActiveTab("assignments")}>
+					<FileText className='h-4 w-4 mr-2' />
+					Zadania
 				</Button>
 			</div>
 
@@ -728,6 +737,32 @@ export function AuthorPanel() {
 							</div>
 						</div>
 					</Card>
+				</div>
+			)}
+
+			{/* Assignments Tab */}
+			{activeTab === "assignments" && (
+				<div className='space-y-6'>
+					{[1, 2].map(courseId => {
+						const courseAssignments = getAssignmentsByCourseId(courseId);
+						if (!courseAssignments.length) return null;
+						return (
+							<Card key={courseId} className='p-5'>
+								<h3 className='font-semibold text-gray-800 mb-4'>
+									Kurs #{courseId}
+								</h3>
+								<div className='space-y-8'>
+									{courseAssignments.map(lesson => (
+										<AssignmentReview
+											key={lesson.id}
+											lesson={lesson}
+											courseId={courseId}
+										/>
+									))}
+								</div>
+							</Card>
+						);
+					})}
 				</div>
 			)}
 		</div>

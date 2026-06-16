@@ -1,5 +1,5 @@
 ﻿import { useState } from "react";
-import { useAuth } from "../context/AuthContext";
+import { useAuthContext } from "@/hooks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,7 +8,7 @@ import { User, Mail, Lock, Camera } from "lucide-react";
 import { toast } from "sonner";
 
 export function Profile() {
-	const { user } = useAuth();
+	const { user } = useAuthContext();
 
 	// Stan formularza
 	const [formData, setFormData] = useState({
@@ -331,7 +331,7 @@ export function Profile() {
 					onClick={() => {
 						if (
 							confirm(
-								"Czy na pewno chcesz usunąć konto? Ta akcja jest nieodwracalna!"
+								"Czy na pewno chcesz usunąć konto? Ta akcja jest nieodwracalna!",
 							)
 						) {
 							toast.error("Usuwanie konta - funkcja w przygotowaniu");

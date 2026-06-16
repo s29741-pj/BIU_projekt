@@ -1,6 +1,6 @@
 ﻿import { useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
-import { useAuth } from "@/context";
+import { useAuthContext } from "@/hooks";
 import logo from "@/assets/logo.svg";
 import googleIcon from "@/assets/google_icon.svg";
 import {
@@ -15,7 +15,7 @@ import {
 
 export function Login() {
 	const navigate = useNavigate();
-	const { login } = useAuth();
+	const { login } = useAuthContext();
 
 	const {
 		register,
