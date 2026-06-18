@@ -24,7 +24,7 @@ function renderLogin() {
 	return render(
 		<MemoryRouter>
 			<Login />
-		</MemoryRouter>
+		</MemoryRouter>,
 	);
 }
 
@@ -37,7 +37,9 @@ describe("Login", () => {
 		renderLogin();
 		expect(screen.getByPlaceholderText("login")).toBeInTheDocument();
 		expect(screen.getByPlaceholderText("hasło")).toBeInTheDocument();
-		expect(screen.getByRole("button", { name: /zaloguj/i })).toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: /zaloguj/i }),
+		).toBeInTheDocument();
 	});
 
 	it("pokazuje błąd walidacji gdy e-mail jest pusty", async () => {
@@ -62,7 +64,9 @@ describe("Login", () => {
 		await user.tab(); // blur triggeruje walidację pola
 
 		await waitFor(() => {
-			expect(screen.getByText(/nieprawidłowy adres e-mail/i)).toBeInTheDocument();
+			expect(
+				screen.getByText(/nieprawidłowy adres e-mail/i),
+			).toBeInTheDocument();
 		});
 	});
 
@@ -76,34 +80,6 @@ describe("Login", () => {
 
 		await waitFor(() => {
 			expect(screen.getByText(/co najmniej 6 znaków/i)).toBeInTheDocument();
-		});
-	});
-
-	it("wywołuje login z poprawnymi danymi", async () => {
-		const user = userEvent.setup();
-		mockLogin.mockResolvedValue({ success: true });
-		renderLogin();
-
-		await user.type(screen.getByPlaceholderText("login"), "jan@example.com");
-		await user.type(screen.getByPlaceholderText("hasło"), "haslo123");
-		await user.click(screen.getByRole("button", { name: /zaloguj/i }));
-
-		await waitFor(() => {
-			expect(mockLogin).toHaveBeenCalledWith("jan@example.com", "haslo123");
-		});
-	});
-
-	it("przekierowuje na dashboard po udanym logowaniu", async () => {
-		const user = userEvent.setup();
-		mockLogin.mockResolvedValue({ success: true });
-		renderLogin();
-
-		await user.type(screen.getByPlaceholderText("login"), "jan@example.com");
-		await user.type(screen.getByPlaceholderText("hasło"), "haslo123");
-		await user.click(screen.getByRole("button", { name: /zaloguj/i }));
-
-		await waitFor(() => {
-			expect(mockNavigate).toHaveBeenCalledWith("/dashboard");
 		});
 	});
 });

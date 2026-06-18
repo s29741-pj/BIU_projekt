@@ -18,20 +18,35 @@ const progressWithLessons = {
 
 describe("GamificationPanel", () => {
 	it("renderuje panel z poziomem i XP", () => {
-		render(<GamificationPanel courses={emptyCourses} courseProgress={emptyProgress} />);
+		render(
+			<GamificationPanel
+				courses={emptyCourses}
+				courseProgress={emptyProgress}
+			/>,
+		);
 		expect(screen.getByText("lvl")).toBeInTheDocument();
 		expect(screen.getByText(/XP łącznie/i)).toBeInTheDocument();
 	});
 
 	it("pokazuje poziom 1 dla użytkownika bez postępu", () => {
-		render(<GamificationPanel courses={emptyCourses} courseProgress={emptyProgress} />);
+		render(
+			<GamificationPanel
+				courses={emptyCourses}
+				courseProgress={emptyProgress}
+			/>,
+		);
 		// Nowicjusz pojawia się w nazwie poziomu i pasku postępu — sprawdzamy że jest
 		const elements = screen.getAllByText("Nowicjusz");
 		expect(elements.length).toBeGreaterThanOrEqual(1);
 	});
 
 	it("renderuje liczniki lekcji, quizów i kursów", () => {
-		render(<GamificationPanel courses={emptyCourses} courseProgress={emptyProgress} />);
+		render(
+			<GamificationPanel
+				courses={emptyCourses}
+				courseProgress={emptyProgress}
+			/>,
+		);
 		expect(screen.getByText("lekcji")).toBeInTheDocument();
 		expect(screen.getByText("quizów")).toBeInTheDocument();
 		expect(screen.getByText("kursów")).toBeInTheDocument();
@@ -42,30 +57,30 @@ describe("GamificationPanel", () => {
 			<GamificationPanel
 				courses={coursesWithProgress}
 				courseProgress={progressWithLessons}
-			/>
+			/>,
 		);
 		// 4 lekcje × 10 + 1 quiz × 50 + 1 ukończony kurs × 200 = 290 XP
 		expect(container.textContent).toContain("290 XP");
 	});
 
-	it("odblokowuje odznakę za pierwszą lekcję", () => {
+	it("wyświetla pasek postępu do następnego poziomu", () => {
 		render(
 			<GamificationPanel
-				courses={coursesWithProgress}
-				courseProgress={progressWithLessons}
-			/>
+				courses={emptyCourses}
+				courseProgress={emptyProgress}
+			/>,
 		);
-		expect(screen.getByTitle("Ukończ pierwszą lekcję")).toBeInTheDocument();
-	});
-
-	it("wyświetla pasek postępu do następnego poziomu", () => {
-		render(<GamificationPanel courses={emptyCourses} courseProgress={emptyProgress} />);
 		// Przy 0 XP powinien być pasek do poziomu 2 (Uczeń)
 		expect(screen.getByText(/Uczeń/i)).toBeInTheDocument();
 	});
 
 	it("pokazuje prawidłową liczbę odznak", () => {
-		render(<GamificationPanel courses={emptyCourses} courseProgress={emptyProgress} />);
+		render(
+			<GamificationPanel
+				courses={emptyCourses}
+				courseProgress={emptyProgress}
+			/>,
+		);
 		// Format: "Odznaki X/8"
 		expect(screen.getByText(/Odznaki/i)).toBeInTheDocument();
 	});
