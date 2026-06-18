@@ -1,9 +1,8 @@
 import { useState, useRef, useCallback } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { useLocalStorage } from "@/hooks";
-import { useAuthContext } from "@/hooks";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { assignmentsService } from "@/api/services";
 import {
 	Upload,
 	FileText,
@@ -33,21 +32,36 @@ const ALLOWED_TYPES = [
 
 const MAX_SIZE_MB = 10;
 
-export function AssignmentSubmit({ lesson, courseId }) {
-	const { user } = useAuthContext();
-	const [submissions, setSubmissions] = useLocalStorage(
-		`assignments_${courseId}_${lesson.id}`,
-		[]
-	);
+// Konwertuje File na base64 (bez prefiksu data:...) do wysłania w JSON
+function fileToBase64(file) {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(reader.result.split(",")[1]);
+		reader.onerror = reject;
+		reader.readAsDataURL(file);
+	});
+}
+
+export function AssignmentSubmit({ lesson }) {
+	const queryClient = useQueryClient();
+
+	const { data: submissions = [] } = useQuery({
+		queryKey: ["assignments", "mine", lesson.id],
+		queryFn: () => assignmentsService.getMine(lesson.id).then(r => r.data),
+	});
+
+	const submitMutation = useMutation({
+		mutationFn: submissionData => assignmentsService.submit(lesson.id, submissionData),
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["assignments", "mine", lesson.id] }),
+	});
+
 	const [description, setDescription] = useState("");
 	const [file, setFile] = useState(null);
 	const [isDragging, setIsDragging] = useState(false);
-	const [isSubmitting, setIsSubmitting] = useState(false);
 	const fileInputRef = useRef(null);
 
-	const userSubmissions = submissions.filter(s => s.userId === user?.id);
-	const latestSubmission = userSubmissions[userSubmissions.length - 1] ?? null;
-	const hasAccepted = userSubmissions.some(s => s.status === "accepted");
+	const latestSubmission = submissions[submissions.length - 1] ?? null;
+	const hasAccepted = submissions.some(s => s.status === "accepted");
 
 	const validateFile = f => {
 		if (!ALLOWED_TYPES.includes(f.type)) {
@@ -82,28 +96,22 @@ export function AssignmentSubmit({ lesson, courseId }) {
 			return;
 		}
 
-		setIsSubmitting(true);
-		await new Promise(r => setTimeout(r, 800)); // symulacja uploadu
+		try {
+			const fileData = file ? await fileToBase64(file) : null;
 
-		const newSubmission = {
-			id: Date.now(),
-			userId: user?.id ?? 1,
-			userName: `${user?.firstName} ${user?.lastName}`,
-			lessonId: lesson.id,
-			courseId,
-			fileName: file?.name ?? null,
-			fileSize: file ? `${(file.size / 1024).toFixed(1)} KB` : null,
-			description: description.trim(),
-			submittedAt: new Date().toLocaleString("pl-PL"),
-			status: "pending",
-			feedback: null,
-		};
+			await submitMutation.mutateAsync({
+				description: description.trim(),
+				fileName: file?.name ?? null,
+				fileSize: file?.size ?? null,
+				fileData,
+			});
 
-		setSubmissions(prev => [...prev, newSubmission]);
-		setFile(null);
-		setDescription("");
-		setIsSubmitting(false);
-		toast.success("Praca przesłana! Czekaj na ocenę instruktora.");
+			setFile(null);
+			setDescription("");
+			toast.success("Praca przesłana! Czekaj na ocenę instruktora.");
+		} catch (error) {
+			toast.error("Nie udało się przesłać pracy: " + (error.response?.data?.message ?? error.message));
+		}
 	};
 
 	return (
@@ -218,22 +226,22 @@ export function AssignmentSubmit({ lesson, courseId }) {
 
 					<Button
 						onClick={handleSubmit}
-						disabled={isSubmitting || (!file && !description.trim())}
+						disabled={submitMutation.isPending || (!file && !description.trim())}
 						className="w-full mt-4 bg-blue-600 hover:bg-blue-700">
 						<Send className="h-4 w-4 mr-2" />
-						{isSubmitting ? "Przesyłanie..." : "Prześlij pracę"}
+						{submitMutation.isPending ? "Przesyłanie..." : "Prześlij pracę"}
 					</Button>
 				</Card>
 			)}
 
 			{/* Historia zgłoszeń */}
-			{userSubmissions.length > 1 && (
+			{submissions.length > 1 && (
 				<div>
 					<h3 className="text-sm font-semibold text-gray-700 mb-3">
-						Historia zgłoszeń ({userSubmissions.length})
+						Historia zgłoszeń ({submissions.length})
 					</h3>
 					<div className="space-y-2">
-						{[...userSubmissions].reverse().slice(1).map(sub => {
+						{[...submissions].reverse().slice(1).map(sub => {
 							const cfg = STATUS_CONFIG[sub.status];
 							const Icon = cfg.icon;
 							return (

@@ -53,31 +53,12 @@ export function SupportResponseModal({
 		setIsSending(true);
 
 		try {
-			// API call
-			// const response = await fetch(`/api/admin/support/${ticket.id}/respond`, {
-			// 	method: 'POST',
-			// 	headers: { 'Content-Type': 'application/json' },
-			// 	body: JSON.stringify({
-			// 		message,
-			// 		status: 'closed' // Zmień status na zamknięte po odpowiedzi
-			// 	})
-			// });
-
-			// Symulacja
-			await new Promise(resolve => setTimeout(resolve, 1000));
-
-			toast.success("Odpowiedź wysłana do użytkownika!");
-
-			// Wywołaj callback
-			if (onSend) {
-				onSend({
-					ticketId: ticket.id,
-					message,
-					respondedAt: new Date().toISOString(),
-				});
-			}
-
-			// Zamknij modal
+			// Zapis delegowany do AdminPanel (prawdziwa mutacja PUT /support/tickets/:id) —
+			// modal sam nie woła API, tylko czeka na wynik prawdziwego zapisu.
+			await onSend?.({
+				ticketId: ticket.id,
+				message,
+			});
 			onClose();
 		} catch (error) {
 			toast.error("Nie udało się wysłać odpowiedzi");
@@ -160,7 +141,7 @@ export function SupportResponseModal({
 									<span>
 										{ticket.status === "open" && "Otwarte"}
 										{ticket.status === "in_progress" && "W trakcie"}
-										{ticket.status === "closed" && "Zamknięte"}
+										{ticket.status === "resolved" && "Rozwiązane"}
 									</span>
 								</span>
 							</div>
@@ -201,9 +182,9 @@ export function SupportResponseModal({
 						{/* Info box */}
 						<div className='rounded-lg bg-blue-50 p-4 border border-blue-200'>
 							<p className='text-sm text-blue-800'>
-								📧 Użytkownik otrzyma odpowiedź na adres email powiązany z
-								kontem. Po wysłaniu odpowiedzi zgłoszenie zostanie automatycznie
-								zamknięte.
+								💬 Odpowiedź będzie widoczna dla użytkownika w sekcji Pomoc po
+								zalogowaniu. Po wysłaniu odpowiedzi zgłoszenie zostanie
+								oznaczone jako rozwiązane.
 							</p>
 						</div>
 

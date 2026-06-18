@@ -1,34 +1,70 @@
 ﻿import { useMemo, useCallback } from "react";
 import { useSearchParams, useNavigate, useLocation } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueries } from "@tanstack/react-query";
 import {
 	CoursePreview,
 	CourseCard,
 	FilterBar,
 	GamificationPanel,
 } from "@/components/elements";
-import { coursesService } from "@/api/services";
-import { useCourseProgress } from "@/hooks";
+import { coursesService, progressService } from "@/api/services";
 
 export function Dashboard() {
 	const [searchParams, setSearchParams] = useSearchParams();
 	const navigate = useNavigate();
 	const location = useLocation();
-	const { getCourseProgress, courseProgress } = useCourseProgress();
 
 	const { data: courses = [], isLoading } = useQuery({
 		queryKey: ["courses", "enrolled"],
 		queryFn: () => coursesService.getEnrolled().then(r => r.data),
 	});
 
-	// useMemo — przelicza tylko gdy courses lub courseProgress się zmienią
+	// Postęp jest per-user na backendzie (tabela lesson_progress / quiz_results) —
+	// jedno zapytanie na każdy zapisany kurs, równolegle.
+	const progressQueries = useQueries({
+		queries: courses.map(course => ({
+			queryKey: ["progress", course.id],
+			queryFn: () =>
+				progressService.getCourseProgress(course.id).then(r => r.data),
+			enabled: !!course.id,
+		})),
+	});
+
+	const progressByCourseId = useMemo(() => {
+		const map = {};
+		courses.forEach((course, i) => {
+			map[course.id] = progressQueries[i]?.data ?? {
+				completedLessons: [],
+				quizCompleted: false,
+				progress: 0,
+			};
+		});
+		return map;
+	}, [courses, progressQueries]);
+
+	// Format kompatybilny z useGamificationStats: { course_<id>: { completedLessons, quizCompleted } }
+	const courseProgressForGamification = useMemo(() => {
+		const map = {};
+		courses.forEach(course => {
+			const p = progressByCourseId[course.id];
+			map[`course_${course.id}`] = {
+				completedLessons: p?.completedLessons ?? [],
+				quizCompleted: p?.quizCompleted ?? false,
+			};
+		});
+		return map;
+	}, [courses, progressByCourseId]);
+
+	const isProgressLoading = progressQueries.some(q => q.isLoading);
+
+	// useMemo — przelicza tylko gdy courses lub progress się zmienią
 	const enrolledCourses = useMemo(
 		() =>
 			courses.map(course => ({
 				...course,
-				progress: getCourseProgress(course.id, course.lessonsCount),
+				progress: progressByCourseId[course.id]?.progress ?? 0,
 			})),
-		[courses, getCourseProgress, courseProgress],
+		[courses, progressByCourseId],
 	);
 
 	// useMemo — filtruje tylko gdy enrolledCourses lub filtry się zmienią
@@ -91,7 +127,7 @@ export function Dashboard() {
 		[navigate],
 	);
 
-	if (isLoading) {
+	if (isLoading || isProgressLoading) {
 		return (
 			<div className='flex items-center justify-center py-32'>
 				<div className='animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600' />
@@ -103,7 +139,7 @@ export function Dashboard() {
 		<div className='container mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10 text-left'>
 			<GamificationPanel
 				courses={enrolledCourses}
-				courseProgress={courseProgress}
+				courseProgress={courseProgressForGamification}
 			/>
 
 			<h1 className='text-xl sm:text-2xl lg:text-3xl font-semibold pb-4 sm:pb-5 uppercase'>

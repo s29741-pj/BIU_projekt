@@ -1,36 +1,63 @@
-﻿// api/axios.js
 import axios from "axios";
 
+
+let accessToken = null;
+
+export function setAccessToken(token) {
+	accessToken = token;
+}
+
+export function getAccessToken() {
+	return accessToken;
+}
+
 const api = axios.create({
-	baseURL: "http://localhost:8081/api", // Twój backend URL
+	baseURL: import.meta.env.VITE_API_URL || "http://localhost:3001",
+	withCredentials: true, // wysyła cookie refreshToken przy każdym requeście
 	headers: {
 		"Content-Type": "application/json",
 	},
 });
 
 // Automatyczne dodawanie tokena do każdego requesta
-api.interceptors.request.use(
-	config => {
-		const token = localStorage.getItem("accessToken");
-		if (token) {
-			config.headers.Authorization = `Bearer ${token}`;
-		}
-		return config;
-	},
-	error => {
-		return Promise.reject(error);
+api.interceptors.request.use(config => {
+	if (accessToken) {
+		config.headers.Authorization = `Bearer ${accessToken}`;
 	}
-);
+	return config;
+});
 
-// Obsługa błędów (np. automatyczne wylogowanie przy 401)
+// Przy 401 próbujemy raz odświeżyć token i powtórzyć request.
+// refreshPromise zapobiega wielu równoległym wywołaniom /auth/refresh.
+let refreshPromise = null;
+
 api.interceptors.response.use(
 	response => response,
-	error => {
-		if (error.response?.status === 401) {
-			localStorage.removeItem("accessToken");
-			window.location.href = "/login";
+	async error => {
+		const { config, response } = error;
+
+		const isAuthEndpoint = config?.url?.includes("/auth/");
+		if (response?.status !== 401 || isAuthEndpoint || config._retried) {
+			return Promise.reject(error);
 		}
-		return Promise.reject(error);
+
+		config._retried = true;
+
+		try {
+			if (!refreshPromise) {
+				refreshPromise = api.post("/auth/refresh").finally(() => {
+					refreshPromise = null;
+				});
+			}
+			const { data } = await refreshPromise;
+			setAccessToken(data.accessToken);
+			config.headers.Authorization = `Bearer ${data.accessToken}`;
+			return api(config);
+		} catch (refreshError) {
+			setAccessToken(null);
+			window.location.href = "/login";
+			return Promise.reject(refreshError);
+		}
 	}
 );
 

@@ -13,9 +13,31 @@ import {
 } from "lucide-react";
 import { Separator } from "../ui/separator";
 import { useNavigate } from "react-router-dom";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { coursesService, progressService } from "@/api/services";
+import { toast } from "sonner";
 
 export function CourseDetailsModal({ course }) {
 	const navigate = useNavigate();
+	const queryClient = useQueryClient();
+
+	// Postęp jest prawdziwy, z backendu — tylko gdy user jest zapisany na kurs
+	const { data: progressData } = useQuery({
+		queryKey: ["progress", course?.id],
+		queryFn: () =>
+			progressService.getCourseProgress(course.id).then(r => r.data),
+		enabled: !!course?.id && !!course?.isEnrolled,
+	});
+	const progress = progressData?.progress ?? 0;
+
+	const enrollMutation = useMutation({
+		mutationFn: courseId => coursesService.enroll(courseId),
+		onSuccess: () => {
+			// Kurs zniknie z /library i pojawi się w /dashboard po zapisie
+			queryClient.invalidateQueries({ queryKey: ["courses"] });
+		},
+	});
+
 	if (!course) return null;
 
 	const formatDuration = minutes => {
@@ -31,11 +53,17 @@ export function CourseDetailsModal({ course }) {
 		return count;
 	};
 
-	const handleEnroll = () => {
-		console.log("Zapisz się do kursu:", course.id);
-		navigate(`/course/${course.id}/watch`);
-
-		// Tu będzie logika zapisu
+	const handleEnroll = async () => {
+		try {
+			await enrollMutation.mutateAsync(course.id);
+			toast.success(`Zapisano na kurs "${course.title}"!`);
+			navigate("/dashboard");
+		} catch (error) {
+			toast.error(
+				"Nie udało się zapisać na kurs: " +
+					(error.response?.data?.message ?? error.message),
+			);
+		}
 	};
 
 	const handleContinue = e => {
@@ -60,11 +88,11 @@ export function CourseDetailsModal({ course }) {
 				)}
 
 				{/* Progress overlay dla zapisanych kursów */}
-				{course.isEnrolled && course.progress > 0 && (
+				{course.isEnrolled && progress > 0 && (
 					<div className='absolute bottom-0 left-0 h-2 w-full bg-gray-300'>
 						<div
 							className='h-full bg-gradient-to-r from-blue-500 to-blue-600'
-							style={{ width: `${course.progress}%` }}
+							style={{ width: `${progress}%` }}
 						/>
 					</div>
 				)}
@@ -178,19 +206,19 @@ export function CourseDetailsModal({ course }) {
 								Twój postęp
 							</span>
 							<span className='text-sm font-bold text-blue-600'>
-								{course.progress}%
+								{progress}%
 							</span>
 						</div>
 						<div className='h-3 w-full bg-gray-200 rounded-full overflow-hidden'>
 							<div
 								className='h-full bg-gradient-to-r from-blue-500 to-blue-600 transition-all duration-300'
-								style={{ width: `${course.progress}%` }}
+								style={{ width: `${progress}%` }}
 							/>
 						</div>
 						<p className='text-xs text-gray-600 mt-2'>
-							{course.progress === 100
+							{progress === 100
 								? "Gratulacje! Ukończyłeś kurs!"
-								: `Jeszcze ${100 - course.progress}% do ukończenia`}
+								: `Jeszcze ${100 - progress}% do ukończenia`}
 						</p>
 					</div>
 				</>
@@ -224,15 +252,18 @@ export function CourseDetailsModal({ course }) {
 							size='lg'
 							className='w-full sm:w-auto text-xs sm:text-sm'>
 							<PlayCircle className='mr-2 h-5 w-5' />
-							{course.progress > 0 ? "Kontynuuj naukę" : "Rozpocznij kurs"}
+							{progress > 0 ? "Kontynuuj naukę" : "Rozpocznij kurs"}
 						</Button>
 					) : (
 						<Button
 							onClick={handleEnroll}
+							disabled={enrollMutation.isPending}
 							size='lg'
 							className='bg-blue-600 hover:bg-blue-700'>
 							<PlayCircle className='mr-2 h-5 w-5' />
-							Zapisz się na kurs
+							{enrollMutation.isPending
+								? "Zapisywanie..."
+								: "Zapisz się na kurs"}
 						</Button>
 					)}
 				</div>

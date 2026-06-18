@@ -7,7 +7,6 @@ import {
 	Outlet,
 } from "react-router-dom";
 import { useAuthContext } from "@/hooks";
-import { CourseProgressProvider } from "./context/CourseProgressContext";
 import { PublicLayout, AuthLayout } from "@/components/layouts";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { PageLoader } from "@/components/PageLoader";
@@ -51,41 +50,41 @@ function LazyPage({ children }) {
 
 function App() {
 	return (
-		<CourseProgressProvider>
-			<BrowserRouter>
-				<Routes>
-					<Route element={<PublicRoute />}>
-						<Route element={<PublicLayout />}>
-							<Route
-								path='/'
-								element={
-									<LazyPage>
-										<PublicMenu />
-									</LazyPage>
-								}
-							/>
-							<Route
-								path='/login'
-								element={
-									<LazyPage>
-										<PublicMenu />
-									</LazyPage>
-								}
-							/>
-							<Route
-								path='/register'
-								element={
-									<LazyPage>
-										<PublicMenu />
-									</LazyPage>
-								}
-							/>
-						</Route>
+		<BrowserRouter>
+			<Routes>
+				<Route element={<PublicRoute />}>
+					<Route element={<PublicLayout />}>
+						<Route
+							path='/'
+							element={
+								<LazyPage>
+									<PublicMenu />
+								</LazyPage>
+							}
+						/>
+						<Route
+							path='/login'
+							element={
+								<LazyPage>
+									<PublicMenu />
+								</LazyPage>
+							}
+						/>
+						<Route
+							path='/register'
+							element={
+								<LazyPage>
+									<PublicMenu />
+								</LazyPage>
+							}
+						/>
 					</Route>
+				</Route>
 
-					<Route element={<ProtectedRoute />}>
-						<Route element={<AuthLayout />}>
-							{/* Dostępne dla wszystkich zalogowanych */}
+				<Route element={<ProtectedRoute />}>
+					<Route element={<AuthLayout />}>
+						{/* Dostępne tylko dla studenta — instruktor i admin mają własne panele */}
+						<Route element={<RoleRoute roles={["student"]} />}>
 							<Route
 								path='/dashboard'
 								element={
@@ -102,67 +101,66 @@ function App() {
 									</LazyPage>
 								}
 							/>
+						</Route>
+						<Route
+							path='/course/:courseId/watch'
+							element={
+								<LazyPage>
+									<CoursePlayerPage />
+								</LazyPage>
+							}
+						/>
+
+						{/* Tylko admin */}
+						<Route element={<RoleRoute roles={["admin"]} />}>
 							<Route
-								path='/course/:courseId/watch'
+								path='/admin'
 								element={
 									<LazyPage>
-										<CoursePlayerPage />
+										<AdminPanel />
 									</LazyPage>
 								}
 							/>
+						</Route>
 
-							{/* Tylko admin */}
-							<Route element={<RoleRoute roles={["admin"]} />}>
-								<Route
-									path='/admin'
-									element={
-										<LazyPage>
-											<AdminPanel />
-										</LazyPage>
-									}
-								/>
-							</Route>
-
-							{/* Admin i instructor */}
-							<Route element={<RoleRoute roles={["admin", "instructor"]} />}>
-								<Route
-									path='/author'
-									element={
-										<LazyPage>
-											<AuthorPanel />
-										</LazyPage>
-									}
-								/>
-								<Route
-									path='/author/courses/:courseId/edit'
-									element={
-										<LazyPage>
-											<CourseEditor />
-										</LazyPage>
-									}
-								/>
-								<Route
-									path='/author/courses/new'
-									element={
-										<LazyPage>
-											<CourseEditor />
-										</LazyPage>
-									}
-								/>
-								<Route
-									path='/author/courses/:courseId/preview'
-									element={
-										<LazyPage>
-											<CoursePreviewPage />
-										</LazyPage>
-									}
-								/>
-							</Route>
+						<Route element={<RoleRoute roles={["admin", "instructor"]} />}>
+							<Route
+								path='/author'
+								element={
+									<LazyPage>
+										<AuthorPanel />
+									</LazyPage>
+								}
+							/>
+							<Route
+								path='/author/courses/:courseId/edit'
+								element={
+									<LazyPage>
+										<CourseEditor />
+									</LazyPage>
+								}
+							/>
+							<Route
+								path='/author/courses/new'
+								element={
+									<LazyPage>
+										<CourseEditor />
+									</LazyPage>
+								}
+							/>
+							<Route
+								path='/author/courses/:courseId/preview'
+								element={
+									<LazyPage>
+										<CoursePreviewPage />
+									</LazyPage>
+								}
+							/>
 						</Route>
 					</Route>
-				</Routes>
-			</BrowserRouter>
-		</CourseProgressProvider>
+				</Route>
+			</Routes>
+		</BrowserRouter>
 	);
 }
 
@@ -172,21 +170,31 @@ function ProtectedRoute() {
 	return isAuthenticated ? <Outlet /> : <Navigate to='/login' replace />;
 }
 
+// Każda rola ma swój naturalny punkt wejścia — admin i instructor nie
+// powinni nigdy lądować na studenckim dashboardzie.
+const ROLE_HOME = {
+	admin: "/admin",
+	instructor: "/author",
+	student: "/dashboard",
+};
+
 function PublicRoute() {
-	const { isAuthenticated, isLoading } = useAuthContext();
+	const { isAuthenticated, isLoading, user } = useAuthContext();
 	if (isLoading) return <PageLoader />;
-	return !isAuthenticated ? <Outlet /> : <Navigate to='/dashboard' replace />;
+	if (isAuthenticated) {
+		const home = ROLE_HOME[user?.role] ?? "/dashboard";
+		return <Navigate to={home} replace />;
+	}
+	return <Outlet />;
 }
 
-// Guard sprawdzający rolę — przekierowuje na dashboard jeśli brak uprawnień
+// Guard sprawdzający rolę — przekierowuje na naturalny dla danej roli punkt wejścia
 function RoleRoute({ roles }) {
 	const { user, isLoading } = useAuthContext();
 	if (isLoading) return <PageLoader />;
-	return roles.includes(user?.role) ? (
-		<Outlet />
-	) : (
-		<Navigate to='/dashboard' replace />
-	);
+	if (roles.includes(user?.role)) return <Outlet />;
+	const home = ROLE_HOME[user?.role] ?? "/dashboard";
+	return <Navigate to={home} replace />;
 }
 
 export default App;

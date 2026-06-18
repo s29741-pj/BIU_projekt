@@ -1,10 +1,10 @@
 ﻿import { useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { useCourseProgress, useAuthContext } from "@/hooks";
+import { useAuthContext } from "@/hooks";
 import {
 	ArrowLeft,
 	Play,
@@ -31,7 +31,12 @@ import {
 } from "@/components/elements";
 import ReactMarkdown from "react-markdown";
 import { ConfirmDialog } from "@/components/portal";
-import { coursesService, lessonsService } from "@/api/services";
+import {
+	coursesService,
+	lessonsService,
+	commentsService,
+	progressService,
+} from "@/api/services";
 
 export function CoursePlayerPage() {
 	const { courseId } = useParams();
@@ -69,33 +74,79 @@ export function CoursePlayerPage() {
 
 	const [selectedLesson, setSelectedLesson] = useState(null);
 	const [commentText, setCommentText] = useState("");
-	const [isSendingComment, setIsSendingComment] = useState(false);
-	const [comments, setComments] = useState([]);
 	const [confirmRevoke, setConfirmRevoke] = useState(null); // id komentarza do cofnięcia
+	const queryClient = useQueryClient();
 
 	// Ustaw pierwszą lekcję gdy lessons się załadują
 	const rawLesson = selectedLesson ?? lessons[0] ?? null;
 
-	// Hook do śledzenia postępu kursu — musi być przed activeLesson
-	const {
-		markLessonAsCompleted,
-		markQuizAsCompleted,
-		getCourseProgress,
-		courseProgress,
-	} = useCourseProgress();
+	// Postęp kursu — realnie zapisany w backendzie (tabele lesson_progress / quiz_results)
+	const { data: progressData } = useQuery({
+		queryKey: ["progress", courseId],
+		queryFn: () =>
+			progressService.getCourseProgress(courseId).then(r => r.data),
+		enabled: !!courseId,
+	});
+	const completedLessonIds = progressData?.completedLessons ?? [];
 
-	// Scal dane lekcji z postępem z localStorage — completed pochodzi z kontekstu
+	// Scal dane lekcji z postępem z backendu — completed pochodzi z prawdziwego API
 	const activeLesson = rawLesson
 		? {
 				...rawLesson,
 				completed:
-					courseProgress[`course_${courseId}`]?.completedLessons?.includes(
-						rawLesson.id,
-					) ??
+					completedLessonIds.includes(rawLesson.id) ??
 					rawLesson.completed ??
 					false,
 			}
 		: null;
+
+	// Komentarze realnie zapisane w backendzie — odpytywane per aktywna lekcja
+	const { data: comments = [] } = useQuery({
+		queryKey: ["comments", activeLesson?.id],
+		queryFn: () =>
+			commentsService.getByLesson(activeLesson.id).then(r => r.data),
+		enabled: !!activeLesson?.id,
+	});
+
+	const invalidateComments = () =>
+		queryClient.invalidateQueries({ queryKey: ["comments", activeLesson?.id] });
+
+	const addCommentMutation = useMutation({
+		mutationFn: content => commentsService.create(activeLesson.id, content),
+		onSuccess: invalidateComments,
+	});
+	const likeMutation = useMutation({
+		mutationFn: commentId => commentsService.toggleLike(commentId),
+		onSuccess: invalidateComments,
+	});
+	const proposeNoteMutation = useMutation({
+		mutationFn: commentId => commentsService.proposeNote(commentId),
+		onSuccess: invalidateComments,
+	});
+	const approveNoteMutation = useMutation({
+		mutationFn: commentId => commentsService.approveNote(commentId),
+		onSuccess: invalidateComments,
+	});
+	const rejectNoteMutation = useMutation({
+		mutationFn: commentId => commentsService.rejectNote(commentId),
+		onSuccess: invalidateComments,
+	});
+	const revokeNoteMutation = useMutation({
+		mutationFn: commentId => commentsService.revokeNote(commentId),
+		onSuccess: invalidateComments,
+	});
+
+	const invalidateProgress = () =>
+		queryClient.invalidateQueries({ queryKey: ["progress", courseId] });
+
+	const markCompleteMutation = useMutation({
+		mutationFn: lessonId => lessonsService.markComplete(courseId, lessonId),
+		onSuccess: invalidateProgress,
+	});
+	const submitQuizMutation = useMutation({
+		mutationFn: passed => progressService.submitQuizResult(courseId, passed),
+		onSuccess: invalidateProgress,
+	});
 
 	if (courseLoading || lessonsLoading) {
 		return (
@@ -114,10 +165,8 @@ export function CoursePlayerPage() {
 	}
 
 	// Filtruj komentarze dla wybranej lekcji
-	const lessonComments = comments.filter(c => c.lessonId === activeLesson.id);
-
 	// Sortuj: najpierw community notes, potem według liczby polubień
-	const sortedComments = [...lessonComments].sort((a, b) => {
+	const sortedComments = [...comments].sort((a, b) => {
 		if (a.isCommunityNote && !b.isCommunityNote) return -1;
 		if (!a.isCommunityNote && b.isCommunityNote) return 1;
 		return b.likes - a.likes;
@@ -131,114 +180,86 @@ export function CoursePlayerPage() {
 			return;
 		}
 
-		setIsSendingComment(true);
-
 		try {
-			// API call
-			// await fetch(`/api/courses/${courseId}/lessons/${selectedLesson.id}/comments`, {
-			//     method: 'POST',
-			//     body: JSON.stringify({ content: commentText })
-			// });
-
-			// Symulacja
-			await new Promise(resolve => setTimeout(resolve, 500));
-
-			const newComment = {
-				id: Date.now(),
-				lessonId: activeLesson.id,
-				user: "Ty",
-				userAvatar: "https://i.pravatar.cc/150?img=1",
-				content: commentText,
-				createdAt: new Date().toLocaleString("pl-PL"),
-				likes: 0,
-				isLiked: false,
-				isCommunityNote: false,
-			};
-
-			setComments([...comments, newComment]);
+			await addCommentMutation.mutateAsync(commentText.trim());
 			setCommentText("");
 			toast.success("Komentarz dodany!");
-		} catch {
-			toast.error("Nie udało się dodać komentarza");
-		} finally {
-			setIsSendingComment(false);
+		} catch (error) {
+			toast.error(
+				"Nie udało się dodać komentarza: " +
+					(error.response?.data?.message ?? error.message),
+			);
 		}
 	};
 
-	const handleLikeComment = commentId => {
-		setComments(
-			comments.map(c =>
-				c.id === commentId
-					? {
-							...c,
-							isLiked: !c.isLiked,
-							likes: c.isLiked ? c.likes - 1 : c.likes + 1,
-						}
-					: c,
-			),
-		);
+	const handleLikeComment = async commentId => {
+		try {
+			await likeMutation.mutateAsync(commentId);
+		} catch (error) {
+			toast.error(
+				"Nie udało się zareagować na komentarz: " +
+					(error.response?.data?.message ?? error.message),
+			);
+		}
 	};
 
-	const handleMarkAsCompleted = () => {
-		// Oznacz lekcję jako ukończoną w kontekście
-		markLessonAsCompleted(parseInt(courseId), activeLesson.id);
+	const handleMarkAsCompleted = async () => {
+		try {
+			// Jeśli to quiz, zapisujemy wynik zaliczenia — quiz jest też zwykłą lekcją,
+			// więc oznaczamy ją też jako ukończoną, żeby liczyła się do progresu.
+			await markCompleteMutation.mutateAsync(activeLesson.id);
 
-		// Jeśli to quiz, oznacz kurs jako 100% zaliczony
-		if (activeLesson.type === "quiz") {
-			markQuizAsCompleted(parseInt(courseId));
-			toast.success("Quiz ukończony! Kurs został oznaczony jako zaliczony!");
-		} else {
-			toast.success("Lekcja oznaczona jako ukończona!");
+			if (activeLesson.type === "quiz") {
+				await submitQuizMutation.mutateAsync(true);
+				toast.success("Quiz ukończony! Kurs został oznaczony jako zaliczony!");
+			} else {
+				toast.success("Lekcja oznaczona jako ukończona!");
+			}
+		} catch (error) {
+			toast.error(
+				"Nie udało się zapisać postępu: " +
+					(error.response?.data?.message ?? error.message),
+			);
 		}
-		// API call: POST /api/courses/${courseId}/lessons/${selectedLesson.id}/complete
 	};
 
 	// Zaproponuj komentarz jako notka społeczności (student)
-	const handleProposeAsCommunityNote = commentId => {
-		setComments(
-			comments.map(c =>
-				c.id === commentId ? { ...c, pendingApproval: true } : c,
-			),
-		);
-		toast.success("Komentarz zaproponowany jako notka społeczności!");
-		// API call: POST /api/comments/${commentId}/propose
+	const handleProposeAsCommunityNote = async commentId => {
+		try {
+			await proposeNoteMutation.mutateAsync(commentId);
+			toast.success("Komentarz zaproponowany jako notka społeczności!");
+		} catch (error) {
+			toast.error(
+				"Nie udało się zaproponować notki: " +
+					(error.response?.data?.message ?? error.message),
+			);
+		}
 	};
 
 	// Zatwierdź komentarz jako notka społeczności (autor)
 	const handleApproveCommunityNote = async commentId => {
 		try {
-			// API call
-			// await fetch(`/api/comments/${commentId}/approve`, {
-			//     method: 'POST'
-			// });
-
-			setComments(
-				comments.map(c =>
-					c.id === commentId
-						? {
-								...c,
-								isCommunityNote: true,
-								pendingApproval: false,
-								approvedBy: course.instructor,
-							}
-						: c,
-				),
-			);
+			await approveNoteMutation.mutateAsync(commentId);
 			toast.success("Komentarz zatwierdzony jako notka społeczności!");
-		} catch {
-			toast.error("Nie udało się zatwierdzić komentarza");
+		} catch (error) {
+			toast.error(
+				"Nie udało się zatwierdzić komentarza: " +
+					(error.response?.data?.message ?? error.message),
+			);
 		}
 	};
 
 	// Odrzuć propozycję notki społeczności (autor)
-	const handleRejectCommunityNote = commentId => {
-		setComments(
-			comments.map(c =>
-				c.id === commentId ? { ...c, pendingApproval: false } : c,
-			),
-		);
-		toast.info("Propozycja odrzucona");
-		// API call: POST /api/comments/${commentId}/reject
+	const handleRejectCommunityNote = async commentId => {
+		try {
+			await rejectNoteMutation.mutateAsync(commentId);
+			toast.info("Propozycja odrzucona");
+		} catch (error) {
+			toast.error(
+				"Nie udało się odrzucić propozycji: " +
+					(error.response?.data?.message ?? error.message),
+			);
+		}
 	};
 
 	// Cofnij zatwierdzenie notki społeczności
@@ -251,18 +272,13 @@ export function CoursePlayerPage() {
 		setConfirmRevoke(null);
 
 		try {
-			await new Promise(resolve => setTimeout(resolve, 300));
-
-			setComments(
-				comments.map(c =>
-					c.id === commentId
-						? { ...c, isCommunityNote: false, approvedBy: null }
-						: c,
-				),
-			);
+			await revokeNoteMutation.mutateAsync(commentId);
 			toast.success("Zatwierdzenie cofnięte");
-		} catch {
-			toast.error("Nie udało się cofnąć zatwierdzenia");
+		} catch (error) {
+			toast.error(
+				"Nie udało się cofnąć zatwierdzenia: " +
+					(error.response?.data?.message ?? error.message),
+			);
 		}
 	};
 
@@ -443,7 +459,7 @@ export function CoursePlayerPage() {
 						<Card className='p-6'>
 							<h3 className='text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2'>
 								<MessageSquare className='h-5 w-5' />
-								Komentarze ({lessonComments.length})
+								Komentarze ({comments.length})
 							</h3>
 
 							{/* Add Comment Form */}
@@ -462,9 +478,11 @@ export function CoursePlayerPage() {
 									<Button
 										type='submit'
 										size='sm'
-										disabled={isSendingComment || !commentText.trim()}
+										disabled={
+											addCommentMutation.isPending || !commentText.trim()
+										}
 										className='bg-blue-600 hover:bg-blue-700'>
-										{isSendingComment ? (
+										{addCommentMutation.isPending ? (
 											<>
 												<div className='animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2' />
 												Wysyłanie...
@@ -595,8 +613,7 @@ export function CoursePlayerPage() {
 															)}
 
 														{/* Przyciski dla autora - zatwierdź/odrzuć */}
-														{currentUser.role === "author" &&
-															currentUser.isInstructor &&
+														{currentUser.isInstructor &&
 															!comment.isCommunityNote &&
 															comment.pendingApproval && (
 																<div className='flex gap-2'>
@@ -646,9 +663,7 @@ export function CoursePlayerPage() {
 								{course.lessons.map((lesson, index) => {
 									const isActive = activeLesson.id === lesson.id;
 									const isCompleted =
-										courseProgress[
-											`course_${courseId}`
-										]?.completedLessons?.includes(lesson.id) ??
+										completedLessonIds.includes(lesson.id) ??
 										lesson.completed ??
 										false;
 									const Icon =
@@ -741,21 +756,14 @@ export function CoursePlayerPage() {
 								<div className='flex justify-between text-sm mb-2'>
 									<span className='text-gray-600'>Postęp kursu</span>
 									<span className='font-semibold text-gray-900'>
-										{getCourseProgress(
-											parseInt(courseId),
-											course.lessons.length,
-										)}
-										%
+										{progressData?.progress ?? 0}%
 									</span>
 								</div>
 								<div className='w-full bg-gray-200 rounded-full h-2'>
 									<div
 										className='bg-blue-600 h-2 rounded-full transition-all'
 										style={{
-											width: `${getCourseProgress(
-												parseInt(courseId),
-												course.lessons.length,
-											)}%`,
+											width: `${progressData?.progress ?? 0}%`,
 										}}></div>
 								</div>
 							</div>

@@ -1,4 +1,6 @@
 ﻿import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { coursesService, userService, supportService } from "@/api/services";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -22,11 +24,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { UserFormModal, SupportResponseModal } from "@/pages";
-import { AdminAnalytics } from "@/components/elements/AdminAnalytics";
 
 export function AdminPanel() {
 	const [activeTab, setActiveTab] = useState("overview");
 	const navigate = useNavigate();
+	const queryClient = useQueryClient();
 
 	// Stan dla modala użytkownika
 	const [isUserModalOpen, setIsUserModalOpen] = useState(false);
@@ -35,143 +37,122 @@ export function AdminPanel() {
 	const [isSupportModalOpen, setIsSupportModalOpen] = useState(false);
 	const [selectedTicket, setSelectedTicket] = useState(null);
 
-	// Przykładowe dane statystyk
+	// Statystyki przeglądu — liczone realnie na backendzie
+	const { data: adminStats } = useQuery({
+		queryKey: ["admin", "stats"],
+		queryFn: () => coursesService.getAdminStats().then(r => r.data),
+	});
+
 	const stats = [
 		{
 			title: "Użytkownicy",
-			value: "2,543",
-			change: "+12%",
-			trend: "up",
+			value: adminStats?.usersCount?.toLocaleString("pl-PL") ?? "—",
 			icon: Users,
 			color: "blue",
 		},
 		{
-			title: "Aktywne kursy",
-			value: "47",
-			change: "+3",
-			trend: "up",
+			title: "Opublikowane kursy",
+			value: adminStats?.publishedCoursesCount?.toLocaleString("pl-PL") ?? "—",
 			icon: BookOpen,
 			color: "purple",
 		},
 		{
-			title: "Przychody (mies.)",
-			value: "42,350 zł",
-			change: "+18%",
-			trend: "up",
+			title: "Przychody (łącznie)",
+			value: adminStats
+				? `${adminStats.totalRevenue.toLocaleString("pl-PL")} zł`
+				: "—",
 			icon: DollarSign,
 			color: "green",
 		},
 		{
-			title: "Ukończenia",
-			value: "1,247",
-			change: "+8%",
-			trend: "up",
+			title: "Ukończone lekcje",
+			value: adminStats?.completedLessonsCount?.toLocaleString("pl-PL") ?? "—",
 			icon: TrendingUp,
 			color: "orange",
 		},
 	];
 
-	// Przykładowe dane - użytkownicy (dodaj useState)
-	const [recentUsers, setRecentUsers] = useState([
-		{
-			id: 1,
-			name: "Jan Kowalski",
-			email: "jan@example.com",
-			joinedAt: "2025-01-02",
-			status: "active",
-			role: "student",
-			courses: 2,
-		},
-		{
-			id: 2,
-			name: "Anna Nowak",
-			email: "anna@example.com",
-			joinedAt: "2025-01-02",
-			status: "active",
-			role: "author",
-			courses: 5,
-		},
-		{
-			id: 3,
-			name: "Piotr Wiśniewski",
-			email: "piotr@example.com",
-			joinedAt: "2025-01-01",
-			status: "pending",
-			role: "student",
-			courses: 0,
-		},
-		{
-			id: 4,
-			name: "Maria Lewandowska",
-			email: "maria@example.com",
-			joinedAt: "2025-01-01",
-			status: "active",
-			role: "admin",
-			courses: 3,
-		},
-	]);
+	// Użytkownicy — z prawdziwego backendu, odświeżane automatycznie
+	// (co 10s w tle + zawsze przy powrocie do karty) tak, żeby zmiany
+	// zrobione poza tym panelem (np. nowa rejestracja) były widoczne bez ręcznego odświeżania.
+	const { data: rawUsers = [] } = useQuery({
+		queryKey: ["admin", "users"],
+		queryFn: () => userService.getAll().then(r => r.data),
+		refetchInterval: 10000,
+		refetchOnWindowFocus: true,
+	});
 
-	// Przykładowe dane - kursy oczekujące na zatwierdzenie
-	const pendingCourses = [
-		{
-			id: 1,
-			title: "Advanced TypeScript Patterns",
-			author: "Jan Kowalski",
-			submittedAt: "2025-01-01",
-			status: "pending",
-		},
-		{
-			id: 2,
-			title: "Vue.js 3 Composition API",
-			author: "Anna Nowak",
-			submittedAt: "2024-12-30",
-			status: "pending",
-		},
-		{
-			id: 3,
-			title: "Docker dla początkujących",
-			author: "Piotr Wiśniewski",
-			submittedAt: "2024-12-29",
-			status: "pending",
-		},
-	];
+	const recentUsers = rawUsers.map(u => ({
+		id: u.id,
+		name: `${u.firstName} ${u.lastName}`,
+		email: u.email,
+		joinedAt: u.createdAt?.slice(0, 10),
+		role: u.role,
+		courses: u.coursesCount,
+	}));
 
-	// Przykładowe zgłoszenia supportu
-	const [supportTickets, setSupportTickets] = useState([
-		{
-			id: 1,
-			user: "Jan Kowalski",
-			subject: "Problem z płatnością",
-			category: "technical",
-			status: "open",
-			priority: "high",
-			createdAt: "2025-01-02 14:30",
-			message:
-				"Nie mogę dokonać płatności za kurs. Wyskakuje błąd 'Payment failed'. Próbowałem dwóch różnych kart.",
-		},
-		{
-			id: 2,
-			user: "Anna Nowak",
-			subject: "Pytanie o certyfikat",
-			category: "general",
-			status: "open",
-			priority: "medium",
-			createdAt: "2025-01-02 12:15",
-			message:
-				"Ukończyłam kurs React.js tydzień temu. Kiedy otrzymam certyfikat ukończenia?",
-		},
-		{
-			id: 3,
-			user: "Maria Lewandowska",
-			subject: "Błąd odtwarzacza wideo",
-			category: "technical",
-			status: "in_progress",
-			priority: "high",
-			createdAt: "2025-01-01 16:45",
-			message:
-				"Wideo w lekcji 5 nie odtwarza się. Po kliknięciu play nic się nie dzieje.",
-		},
-	]);
+	const updateUserMutation = useMutation({
+		mutationFn: ({ userId, userData }) => userService.update(userId, userData),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
+	});
+
+	const deleteUserMutation = useMutation({
+		mutationFn: userId => userService.delete(userId),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
+	});
+
+	// Kursy oczekujące na zatwierdzenie — pochodzą z prawdziwego backendu
+	const { data: pendingCoursesRaw = [] } = useQuery({
+		queryKey: ["courses", "pending"],
+		queryFn: () => coursesService.getPending().then(r => r.data),
+	});
+
+	const pendingCourses = pendingCoursesRaw.map(c => ({
+		id: c.id,
+		title: c.title,
+		author: c.instructor,
+		submittedAt: c.lastUpdated,
+		status: c.status,
+	}));
+
+	const approveMutation = useMutation({
+		mutationFn: courseId => coursesService.approve(courseId),
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["courses"] }),
+	});
+
+	const rejectMutation = useMutation({
+		mutationFn: courseId => coursesService.reject(courseId),
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["courses"] }),
+	});
+
+	const approveCourse = courseId => approveMutation.mutate(courseId);
+	const rejectCourse = courseId => rejectMutation.mutate(courseId);
+
+	// Zgłoszenia supportu — z prawdziwego backendu
+	const { data: ticketsRaw = [] } = useQuery({
+		queryKey: ["support", "tickets"],
+		queryFn: () => supportService.getTickets().then(r => r.data),
+	});
+
+	const supportTickets = ticketsRaw.map(t => ({
+		id: t.id,
+		user: t.user,
+		subject: t.subject,
+		category: t.category,
+		status: t.status,
+		priority: t.priority,
+		createdAt: t.createdAt,
+		message: t.message,
+	}));
+
+	const updateTicketMutation = useMutation({
+		mutationFn: ({ ticketId, updateData }) =>
+			supportService.updateTicket(ticketId, updateData),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: ["support", "tickets"] }),
+	});
 
 	const getStatusBadge = status => {
 		const variants = {
@@ -224,24 +205,19 @@ export function AdminPanel() {
 	// 	);
 	// };
 
-	const getRoleBadge = role => {
-		const variants = {
-			student: { className: "bg-blue-100 text-blue-800", label: "Student" },
-			author: { className: "bg-purple-100 text-purple-800", label: "Autor" },
-			admin: { className: "bg-red-100 text-red-800", label: "Admin" },
-		};
-		const config = variants[role] || variants.student;
-		return (
-			<Badge variant='secondary' className={config.className}>
-				{config.label}
-			</Badge>
+	// Zmień rolę użytkownika
+	const handleRoleChange = (userId, newRole) => {
+		updateUserMutation.mutate(
+			{ userId, userData: { role: newRole } },
+			{
+				onSuccess: () => toast.success("Rola zaktualizowana"),
+				onError: err =>
+					toast.error(
+						"Nie udało się zmienić roli: " +
+							(err.response?.data?.message ?? err.message),
+					),
+			},
 		);
-	};
-
-	// Otwórz modal do dodawania użytkownika
-	const handleAddUser = () => {
-		setSelectedUser(null);
-		setIsUserModalOpen(true);
 	};
 
 	// Otwórz modal do edycji użytkownika
@@ -250,24 +226,39 @@ export function AdminPanel() {
 		setIsUserModalOpen(true);
 	};
 
-	// Zapisz użytkownika (dodaj lub edytuj)
-	const handleSaveUser = userData => {
-		if (selectedUser) {
-			// Edycja - zaktualizuj istniejącego użytkownika
-			setRecentUsers(prev =>
-				prev.map(u => (u.id === selectedUser.id ? { ...u, ...userData } : u)),
+	// Zapisz zmiany danych użytkownika
+	const handleSaveUser = async userData => {
+		if (!selectedUser) return;
+		try {
+			await updateUserMutation.mutateAsync({
+				userId: selectedUser.id,
+				userData: {
+					firstName: userData.firstName,
+					lastName: userData.lastName,
+					role: userData.role,
+				},
+			});
+			toast.success("Dane użytkownika zaktualizowane");
+		} catch (err) {
+			toast.error(
+				"Nie udało się zapisać: " +
+					(err.response?.data?.message ?? err.message),
 			);
-		} else {
-			// Dodawanie - dodaj nowego użytkownika
-			setRecentUsers(prev => [...prev, userData]);
+			throw err; // modal nie zamknie się, jeśli zapis się nie powiódł
 		}
 	};
 
 	// Usuń użytkownika
 	const handleDeleteUser = (userId, userName) => {
 		if (confirm(`Czy na pewno chcesz usunąć użytkownika "${userName}"?`)) {
-			setRecentUsers(prev => prev.filter(u => u.id !== userId));
-			toast.success("Użytkownik usunięty");
+			deleteUserMutation.mutate(userId, {
+				onSuccess: () => toast.success("Użytkownik usunięty"),
+				onError: err =>
+					toast.error(
+						"Nie udało się usunąć: " +
+							(err.response?.data?.message ?? err.message),
+					),
+			});
 		}
 	};
 
@@ -279,11 +270,20 @@ export function AdminPanel() {
 
 	// Wyślij odpowiedź na zgłoszenie
 	const handleSendResponse = responseData => {
-		// Zaktualizuj status zgłoszenia na "closed"
-		setSupportTickets(prev =>
-			prev.map(t =>
-				t.id === responseData.ticketId ? { ...t, status: "closed" } : t,
-			),
+		updateTicketMutation.mutate(
+			{
+				ticketId: responseData.ticketId,
+				updateData: { status: "resolved", response: responseData.message },
+			},
+			{
+				onSuccess: () =>
+					toast.success("Odpowiedź wysłana, zgłoszenie zamknięte"),
+				onError: err =>
+					toast.error(
+						"Nie udało się wysłać odpowiedzi: " +
+							(err.response?.data?.message ?? err.message),
+					),
+			},
 		);
 	};
 
@@ -328,12 +328,6 @@ export function AdminPanel() {
 					<AlertCircle className='h-4 w-4 mr-2' />
 					Support
 				</Button>
-				<Button
-					variant={activeTab === "analytics" ? "default" : "secondary"}
-					onClick={() => setActiveTab("analytics")}>
-					<BarChart3 className='h-4 w-4 mr-2' />
-					Analityka
-				</Button>
 			</div>
 
 			{/* Overview Tab */}
@@ -349,12 +343,6 @@ export function AdminPanel() {
 										<div className={`p-3 rounded-lg bg-${stat.color}-100`}>
 											<Icon className={`h-6 w-6 text-${stat.color}-600`} />
 										</div>
-										<span
-											className={`text-sm font-semibold ${
-												stat.trend === "up" ? "text-green-600" : "text-red-600"
-											}`}>
-											{stat.change}
-										</span>
 									</div>
 									<h3 className='text-sm font-medium text-gray-600 mb-1'>
 										{stat.title}
@@ -390,10 +378,7 @@ export function AdminPanel() {
 											</div>
 										</div>
 										<div className='text-right'>
-											{getStatusBadge(user.status)}
-											<p className='text-xs text-gray-500 mt-1'>
-												{user.joinedAt}
-											</p>
+											<p className='text-xs text-gray-500'>{user.joinedAt}</p>
 										</div>
 									</div>
 								))}
@@ -425,9 +410,22 @@ export function AdminPanel() {
 										<div className='flex gap-2 mt-3'>
 											<Button
 												size='sm'
-												className='bg-green-600 hover:bg-green-700'>
+												className='bg-green-600 hover:bg-green-700'
+												onClick={() => {
+													approveCourse(course.id);
+													toast.success(`Kurs "${course.title}" zatwierdzony`);
+												}}>
 												<CheckCircle className='h-3 w-3 mr-1' />
 												Zatwierdź
+											</Button>
+											<Button
+												size='sm'
+												variant='destructive'
+												onClick={() => {
+													rejectCourse(course.id);
+													toast.info(`Kurs "${course.title}" odrzucony`);
+												}}>
+												Odrzuć
 											</Button>
 											<Button
 												size='sm'
@@ -450,16 +448,6 @@ export function AdminPanel() {
 			{/* Users Tab */}
 			{activeTab === "users" && (
 				<div className='space-y-6'>
-					{/* Search and filters */}
-					<div className='flex gap-3'>
-						<Button
-							className='bg-blue-600 hover:bg-blue-700'
-							onClick={handleAddUser}>
-							<UserPlus className='h-4 w-4 mr-2' />
-							Dodaj użytkownika
-						</Button>
-					</div>
-
 					{/* Users table */}
 					<Card>
 						<div className='overflow-x-auto'>
@@ -477,9 +465,6 @@ export function AdminPanel() {
 										</th>
 										<th className='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>
 											Kursy
-										</th>
-										<th className='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>
-											Status
 										</th>
 										<th className='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>
 											Data dołączenia
@@ -508,13 +493,19 @@ export function AdminPanel() {
 												{user.email}
 											</td>
 											<td className='px-6 py-4 whitespace-nowrap'>
-												{getRoleBadge(user.role)}
+												<select
+													value={user.role}
+													onChange={e =>
+														handleRoleChange(user.id, e.target.value)
+													}
+													className='text-xs border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500'>
+													<option value='student'>Student</option>
+													<option value='instructor'>Instruktor</option>
+													<option value='admin'>Admin</option>
+												</select>
 											</td>
 											<td className='px-6 py-4 whitespace-nowrap text-sm text-gray-900'>
 												{user.courses}
-											</td>
-											<td className='px-6 py-4 whitespace-nowrap'>
-												{getStatusBadge(user.status)}
 											</td>
 											<td className='px-6 py-4 whitespace-nowrap text-sm text-gray-600'>
 												{user.joinedAt}
@@ -592,8 +583,23 @@ export function AdminPanel() {
 												<div className='flex gap-2'>
 													<Button
 														size='sm'
-														className='bg-green-600 hover:bg-green-700'>
+														className='bg-green-600 hover:bg-green-700'
+														onClick={() => {
+															approveCourse(course.id);
+															toast.success(
+																`Kurs "${course.title}" zatwierdzony`,
+															);
+														}}>
 														Zatwierdź
+													</Button>
+													<Button
+														size='sm'
+														variant='destructive'
+														onClick={() => {
+															rejectCourse(course.id);
+															toast.info(`Kurs "${course.title}" odrzucony`);
+														}}>
+														Odrzuć
 													</Button>
 												</div>
 											</td>
@@ -678,7 +684,6 @@ export function AdminPanel() {
 			)}
 
 			{/* Analytics Tab */}
-			{activeTab === "analytics" && <AdminAnalytics />}
 
 			{/* User Form Modal */}
 			<UserFormModal

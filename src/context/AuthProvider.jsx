@@ -1,6 +1,7 @@
 import { useReducer, useEffect } from "react";
 import { toast } from "sonner";
 import { authService } from "@/api";
+import { setAccessToken } from "@/api/axios";
 import { AuthContext } from "./AuthContext";
 
 const initialState = {
@@ -15,53 +16,40 @@ function authReducer(state, action) {
 			return { ...state, isLoading: false };
 		case "LOGIN_SUCCESS":
 			return { user: action.payload, isAuthenticated: true, isLoading: false };
+		case "UPDATE_USER":
+			return { ...state, user: { ...state.user, ...action.payload } };
 		case "LOGOUT":
 			return { user: null, isAuthenticated: false, isLoading: false };
-		case "MOCK_LOGIN":
-			return { user: action.payload, isAuthenticated: true, isLoading: false };
 		default:
 			return state;
 	}
 }
 
-const isMockAuth = import.meta.env.VITE_MOCK_AUTH === "true";
-
-// Rolę można zmienić przez VITE_MOCK_ROLE=admin|instructor|student w .env.local
-const MOCK_USER = {
-	id: 1,
-	firstName: "Jan",
-	lastName: "Kowalski",
-	email: "jan@example.com",
-	role: import.meta.env.VITE_MOCK_ROLE ?? "student",
-	avatar: null,
-};
-
 export function AuthProvider({ children }) {
-	const [state, dispatch] = useReducer(
-		authReducer,
-		isMockAuth
-			? { user: MOCK_USER, isAuthenticated: true, isLoading: false }
-			: initialState,
-	);
+	const [state, dispatch] = useReducer(authReducer, initialState);
 
+	// Przy starcie aplikacji próbujemy odzyskać sesję przez refresh token
+	// (httpOnly cookie, niewidoczne dla JS — backend je odczytuje samodzielnie).
 	useEffect(() => {
-		if (isMockAuth) return;
-		const token = localStorage.getItem("accessToken");
-		dispatch({ type: token ? "LOGIN_SUCCESS" : "AUTH_INIT", payload: null });
+		(async () => {
+			try {
+				const { data } = await authService.refresh();
+				setAccessToken(data.accessToken);
+				dispatch({ type: "LOGIN_SUCCESS", payload: data.user });
+			} catch {
+				setAccessToken(null);
+				dispatch({ type: "AUTH_INIT" });
+			}
+		})();
 	}, []);
 
 	const login = async (email, password) => {
-		if (isMockAuth) {
-			dispatch({ type: "MOCK_LOGIN", payload: { ...MOCK_USER, email } });
-			toast.success("Zalogowano (tryb deweloperski)");
-			return { success: true };
-		}
 		try {
 			const { data } = await authService.login(email, password);
-			localStorage.setItem("accessToken", data.accessToken);
-			dispatch({ type: "LOGIN_SUCCESS", payload: data.user ?? null });
+			setAccessToken(data.accessToken);
+			dispatch({ type: "LOGIN_SUCCESS", payload: data.user });
 			toast.success("Zalogowano pomyślnie");
-			return { success: true };
+			return { success: true, user: data.user };
 		} catch (error) {
 			toast.error(
 				"Błąd logowania: " + (error.response?.data?.message ?? error.message),
@@ -71,15 +59,11 @@ export function AuthProvider({ children }) {
 	};
 
 	const register = async userData => {
-		if (isMockAuth) {
-			toast.success(`Zarejestrowano (tryb deweloperski): ${userData.email}`);
-			return { success: true };
-		}
 		try {
 			const { data } = await authService.register(userData);
 			if (data.success) {
 				toast.success(
-					`Wysłano e-mail weryfikacyjny na adres ${userData.email}`,
+					`Konto utworzone! Możesz się teraz zalogować jako ${userData.email}`,
 				);
 				return { success: true };
 			}
@@ -91,18 +75,48 @@ export function AuthProvider({ children }) {
 		}
 	};
 
-	const logout = () => {
-		if (isMockAuth) {
-			toast.info("Wylogowanie niedostępne w trybie deweloperskim");
-			return;
+	const logout = async () => {
+		try {
+			await authService.logout();
+		} catch {
+			// nawet jeśli request się nie powiedzie, czyścimy stan lokalnie
 		}
-		localStorage.removeItem("accessToken");
+		setAccessToken(null);
 		dispatch({ type: "LOGOUT" });
 		toast.success("Wylogowano pomyślnie");
 	};
 
+	// Edycja profilu (imię, nazwisko) — aktualizuje też kontekst, żeby header
+	// i inne miejsca pokazujące dane usera odświeżyły się natychmiast.
+	const updateProfile = async profileData => {
+		try {
+			const { data } = await authService.updateProfile(profileData);
+			dispatch({ type: "UPDATE_USER", payload: data });
+			return { success: true, user: data };
+		} catch (error) {
+			return { success: false, error };
+		}
+	};
+
+	const changePassword = async (currentPassword, newPassword) => {
+		try {
+			await authService.changePassword(currentPassword, newPassword);
+			return { success: true };
+		} catch (error) {
+			return { success: false, error };
+		}
+	};
+
 	return (
-		<AuthContext.Provider value={{ ...state, login, register, logout }}>
+		<AuthContext.Provider
+			value={{
+				...state,
+				login,
+				register,
+				logout,
+				updateProfile,
+				changePassword,
+			}}>
 			{children}
 		</AuthContext.Provider>
 	);

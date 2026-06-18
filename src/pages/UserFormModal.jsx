@@ -11,121 +11,56 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 
+// Edycja danych użytkownika przez admina. Backend (PUT /admin/users/:id)
+// obsługuje tylko firstName, lastName i role — nie ma kolumny "status" w bazie,
+// i admin nie resetuje hasła tym formularzem (wymagałoby dedykowanego,
+// bezpiecznego endpointu z wymuszoną zmianą hasła przy następnym logowaniu).
 export function UserFormModal({ isOpen, onClose, user = null, onSave }) {
-	const isEditing = !!user;
-
-	// Stan formularza
 	const [formData, setFormData] = useState({
-		name: "",
-		email: "",
-		password: "",
+		firstName: "",
+		lastName: "",
 		role: "student",
-		status: "active",
 	});
 
 	const [isSaving, setIsSaving] = useState(false);
 
-	// Załaduj dane użytkownika do edycji
+	// Załaduj dane użytkownika do edycji — rozbij "Imię Nazwisko" na pola
 	useEffect(() => {
 		if (user) {
+			const [firstName = "", ...rest] = (user.name || "").split(" ");
 			setFormData({
-				name: user.name || "",
-				email: user.email || "",
-				password: "", // Nigdy nie pokazuj hasła
+				firstName,
+				lastName: rest.join(" "),
 				role: user.role || "student",
-				status: user.status || "active",
-			});
-		} else {
-			// Reset dla nowego użytkownika
-			setFormData({
-				name: "",
-				email: "",
-				password: "",
-				role: "student",
-				status: "active",
 			});
 		}
 	}, [user, isOpen]);
 
 	const handleChange = e => {
 		const { name, value } = e.target;
-		setFormData(prev => ({
-			...prev,
-			[name]: value,
-		}));
+		setFormData(prev => ({ ...prev, [name]: value }));
 	};
 
 	const handleSubmit = async e => {
 		e.preventDefault();
 
-		// Walidacja
-		if (!formData.name.trim()) {
-			toast.error("Wpisz imię i nazwisko");
+		if (!formData.firstName.trim()) {
+			toast.error("Wpisz imię");
 			return;
 		}
-
-		if (!formData.email.trim()) {
-			toast.error("Wpisz adres email");
-			return;
-		}
-
-		// Walidacja email
-		const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-		if (!emailRegex.test(formData.email)) {
-			toast.error("Nieprawidłowy adres email");
-			return;
-		}
-
-		// Walidacja hasła (tylko dla nowego użytkownika)
-		if (!isEditing && !formData.password.trim()) {
-			toast.error("Wpisz hasło");
-			return;
-		}
-
-		if (!isEditing && formData.password.length < 8) {
-			toast.error("Hasło musi mieć minimum 8 znaków");
+		if (!formData.lastName.trim()) {
+			toast.error("Wpisz nazwisko");
 			return;
 		}
 
 		setIsSaving(true);
-
 		try {
-			// API call
-			// const url = isEditing
-			// 	? `/api/admin/users/${user.id}`
-			// 	: '/api/admin/users';
-			// const method = isEditing ? 'PUT' : 'POST';
-			//
-			// const response = await fetch(url, {
-			// 	method,
-			// 	headers: { 'Content-Type': 'application/json' },
-			// 	body: JSON.stringify(formData)
-			// });
-
-			// Symulacja
-			await new Promise(resolve => setTimeout(resolve, 1000));
-
-			toast.success(
-				isEditing ? "Użytkownik zaktualizowany!" : "Użytkownik dodany!"
-			);
-
-			// Wywołaj callback z danymi
-			if (onSave) {
-				onSave({
-					id: isEditing ? user.id : Date.now(),
-					...formData,
-					joinedAt: isEditing
-						? user.joinedAt
-						: new Date().toISOString().split("T")[0],
-					courses: isEditing ? user.courses : 0,
-				});
-			}
-
-			// Zamknij modal
+			// Zapis delegowany do AdminPanel (prawdziwa mutacja PUT /admin/users/:id) —
+			// modal sam nie woła API, tylko zbiera dane i czeka na wynik.
+			await onSave?.(formData);
 			onClose();
-		} catch (error) {
-			toast.error("Nie udało się zapisać użytkownika");
-			console.error(error);
+		} catch {
+			// błąd jest już obsłużony i pokazany przez mutację w AdminPanel
 		} finally {
 			setIsSaving(false);
 		}
@@ -135,59 +70,47 @@ export function UserFormModal({ isOpen, onClose, user = null, onSave }) {
 		<Dialog open={isOpen} onOpenChange={onClose}>
 			<DialogContent className='max-w-md'>
 				<DialogHeader>
-					<DialogTitle>
-						{isEditing ? "Edytuj użytkownika" : "Dodaj nowego użytkownika"}
-					</DialogTitle>
+					<DialogTitle>Edytuj użytkownika</DialogTitle>
 				</DialogHeader>
 
 				<form onSubmit={handleSubmit} className='space-y-4'>
-					{/* Imię i nazwisko */}
+					{/* Email — informacyjnie, nieedytowalny (zmiana wymaga weryfikacji) */}
+					{user?.email && (
+						<div className='space-y-2'>
+							<Label>Email</Label>
+							<Input type='email' value={user.email} disabled />
+							<p className='text-xs text-gray-500'>
+								Zmiana adresu e-mail nie jest obecnie wspierana
+							</p>
+						</div>
+					)}
+
+					{/* Imię */}
 					<div className='space-y-2'>
-						<Label htmlFor='name'>Imię i nazwisko *</Label>
+						<Label htmlFor='firstName'>Imię *</Label>
 						<Input
-							id='name'
-							name='name'
+							id='firstName'
+							name='firstName'
 							type='text'
-							placeholder='Jan Kowalski'
-							value={formData.name}
+							placeholder='Jan'
+							value={formData.firstName}
 							onChange={handleChange}
 							required
 						/>
 					</div>
 
-					{/* Email */}
+					{/* Nazwisko */}
 					<div className='space-y-2'>
-						<Label htmlFor='email'>Email *</Label>
+						<Label htmlFor='lastName'>Nazwisko *</Label>
 						<Input
-							id='email'
-							name='email'
-							type='email'
-							placeholder='jan@example.com'
-							value={formData.email}
+							id='lastName'
+							name='lastName'
+							type='text'
+							placeholder='Kowalski'
+							value={formData.lastName}
 							onChange={handleChange}
 							required
 						/>
-					</div>
-
-					{/* Hasło */}
-					<div className='space-y-2'>
-						<Label htmlFor='password'>
-							{isEditing ? "Nowe hasło (opcjonalne)" : "Hasło *"}
-						</Label>
-						<Input
-							id='password'
-							name='password'
-							type='password'
-							placeholder={
-								isEditing ? "Zostaw puste aby nie zmieniać" : "••••••••"
-							}
-							value={formData.password}
-							onChange={handleChange}
-							required={!isEditing}
-						/>
-						{!isEditing && (
-							<p className='text-xs text-gray-500'>Minimum 8 znaków</p>
-						)}
 					</div>
 
 					{/* Rola */}
@@ -200,28 +123,13 @@ export function UserFormModal({ isOpen, onClose, user = null, onSave }) {
 							onChange={handleChange}
 							className='w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500'>
 							<option value='student'>Student</option>
-							<option value='author'>Autor</option>
+							<option value='instructor'>Instruktor</option>
 							<option value='admin'>Administrator</option>
 						</select>
 						<p className='text-xs text-gray-500'>
-							Student: dostęp do kursów | Autor: może tworzyć kursy | Admin:
-							pełen dostęp
+							Student: dostęp do kursów | Instruktor: może tworzyć kursy |
+							Admin: pełen dostęp
 						</p>
-					</div>
-
-					{/* Status */}
-					<div className='space-y-2'>
-						<Label htmlFor='status'>Status</Label>
-						<select
-							id='status'
-							name='status'
-							value={formData.status}
-							onChange={handleChange}
-							className='w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500'>
-							<option value='active'>Aktywny</option>
-							<option value='pending'>Oczekuje</option>
-							<option value='inactive'>Nieaktywny</option>
-						</select>
 					</div>
 
 					<DialogFooter>
@@ -235,10 +143,8 @@ export function UserFormModal({ isOpen, onClose, user = null, onSave }) {
 									<div className='animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2' />
 									Zapisywanie...
 								</>
-							) : isEditing ? (
-								"Zaktualizuj"
 							) : (
-								"Dodaj użytkownika"
+								"Zaktualizuj"
 							)}
 						</Button>
 						<Button

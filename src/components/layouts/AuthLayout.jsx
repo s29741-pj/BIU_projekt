@@ -4,13 +4,13 @@
 	useNavigate,
 	useSearchParams,
 } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui";
-// import { toast } from "sonner";
 import { AuthenticatedHeader, Footer } from "@/components/elements";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Profile, Settings, Support } from "@/pages";
 import { CourseDetailsModal } from "../elements/CourseDetailsModal";
-import { useState, useEffect } from "react";
+import { coursesService } from "@/api/services";
 
 export function AuthLayout() {
 	const location = useLocation();
@@ -27,25 +27,15 @@ export function AuthLayout() {
 
 	const isModalOpen = showProfile || showSettings || showSupport || showCourse;
 
-	// Stan dla wybranego kursu
-	const [selectedCourse, setSelectedCourse] = useState(null);
-
-	// Pobierz dane kursu gdy courseId się zmieni
-	useEffect(() => {
-		if (courseId && showCourse) {
-			// OPCJA 1: Pobierz z API
-			// fetch(`/api/courses/${courseId}`)
-			//     .then(res => res.json())
-			//     .then(data => setSelectedCourse(data));
-
-			// OPCJA 2: Pobierz z location.state (jeśli przekazaliśmy)
-			if (location.state?.course) {
-				setSelectedCourse(location.state.course);
-			}
-		} else {
-			setSelectedCourse(null);
-		}
-	}, [courseId, showCourse, location.state]);
+	// Dane kursu zawsze świeże z API — location.state.course (przekazany przy
+	// kliknięciu kafelka) służy tylko jako placeholder podczas pierwszego
+	// ładowania, żeby modal nie migał pustym stanem.
+	const { data: selectedCourse } = useQuery({
+		queryKey: ["courses", courseId],
+		queryFn: () => coursesService.getById(courseId).then(r => r.data),
+		enabled: !!courseId && showCourse,
+		initialData: location.state?.course,
+	});
 
 	const closeModal = () => {
 		const newSearchParams = new URLSearchParams(searchParams);
@@ -56,7 +46,6 @@ export function AuthLayout() {
 			`${location.pathname}${newSearch ? `?${newSearch}` : ""}`,
 			{ replace: true, state: {} }, // Wyczyść też state
 		);
-		setSelectedCourse(null);
 	};
 
 	return (

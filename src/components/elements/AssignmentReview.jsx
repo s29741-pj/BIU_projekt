@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { useLocalStorage } from "@/hooks";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { assignmentsService } from "@/api/services";
 import {
 	CheckCircle,
 	XCircle,
@@ -102,12 +103,19 @@ function SubmissionCard({ submission, onAccept, onReject }) {
 	);
 }
 
-export function AssignmentReview({ lesson, courseId }) {
-	const [submissions, setSubmissions] = useLocalStorage(
-		`assignments_${courseId}_${lesson.id}`,
-		[]
-	);
+export function AssignmentReview({ lesson }) {
+	const queryClient = useQueryClient();
 	const [filter, setFilter] = useState("all");
+
+	const { data: submissions = [] } = useQuery({
+		queryKey: ["assignments", "all", lesson.id],
+		queryFn: () => assignmentsService.getAllForLesson(lesson.id).then(r => r.data),
+	});
+
+	const reviewMutation = useMutation({
+		mutationFn: ({ id, status, feedback }) => assignmentsService.review(id, status, feedback),
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["assignments", "all", lesson.id] }),
+	});
 
 	const filtered = submissions.filter(s =>
 		filter === "all" ? true : s.status === filter
@@ -120,11 +128,13 @@ export function AssignmentReview({ lesson, courseId }) {
 		rejected: submissions.filter(s => s.status === "rejected").length,
 	};
 
-	const updateSubmission = (id, status, feedback) => {
-		setSubmissions(prev =>
-			prev.map(s => s.id === id ? { ...s, status, feedback: feedback || null } : s)
-		);
-		toast.success(status === "accepted" ? "Praca zaliczona!" : "Praca odrzucona.");
+	const updateSubmission = async (id, status, feedback) => {
+		try {
+			await reviewMutation.mutateAsync({ id, status, feedback });
+			toast.success(status === "accepted" ? "Praca zaliczona!" : "Praca odrzucona.");
+		} catch (error) {
+			toast.error("Nie udało się zapisać oceny: " + (error.response?.data?.message ?? error.message));
+		}
 	};
 
 	return (

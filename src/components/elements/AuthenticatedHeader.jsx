@@ -31,6 +31,7 @@ export function AuthenticatedHeader() {
 
 	const isAdmin = role === "admin";
 	const isInstructor = role === "instructor";
+	const isStudent = role === "student";
 
 	const openModal = modalName => {
 		const next = new URLSearchParams(searchParams);
@@ -43,69 +44,53 @@ export function AuthenticatedHeader() {
 		navigate("/");
 	};
 
+	const isActive = path => location.pathname === path;
+
+	// Każda rola wraca na swój naturalny punkt wejścia po kliknięciu logo
+	const logoHome = isAdmin ? "/admin" : isInstructor ? "/author" : "/dashboard";
+
 	return (
 		<div className='sticky top-0 z-50 bg-white/95 backdrop-blur-sm shadow-sm'>
 			<div className='header max-w-7xl flex flex-col lg:flex-row justify-start items-center px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 mx-auto lg:gap-0 w-full'>
-				<div className='logo flex items-center justify-start w-'>
+				<div className='logo flex items-center justify-start w-full lg:w-auto'>
 					<img
 						className='logo cursor-pointer h-8 sm:h-10 w-auto flex-shrink-0'
 						src={logoText}
-						onClick={() => navigate("/dashboard")}
+						onClick={() => navigate(logoHome)}
 						alt='LearNow'
 					/>
 				</div>
 				<div className='menu flex flex-row items-center justify-center sm:justify-between w-full gap-3 sm:gap-4 lg:gap-30'>
-					<div className='hidden sm:flex'>
-						<ButtonGroup>
-							<Button
-								variant={
-									location.pathname === "/dashboard"
-										? "outline_border_active"
-										: "outline_border"
-								}
-								onClick={() => navigate("/dashboard")}
-								className='text-xs sm:text-sm'>
-								moje kursy
-							</Button>
-							<Button
-								variant={
-									location.pathname === "/library"
-										? "outline_border_active"
-										: "outline_border"
-								}
-								onClick={() => navigate("/library")}
-								className='text-xs sm:text-sm'>
-								biblioteka
-							</Button>
-							{isInstructor && (
+					{/* Nawigacja górna — student widzi moje kursy/bibliotekę, instruktor tylko panel autora, admin nic */}
+					{isStudent && (
+						<div className='flex overflow-x-auto sm:overflow-visible scrollbar-hide w-full sm:w-auto'>
+							<ButtonGroup>
 								<Button
 									variant={
-										location.pathname.startsWith("/author")
+										isActive("/dashboard")
 											? "outline_border_active"
 											: "outline_border"
 									}
-									onClick={() => navigate("/author")}
-									className='text-xs sm:text-sm'>
-									panel autora
+									onClick={() => navigate("/dashboard")}
+									className='text-xs sm:text-sm whitespace-nowrap'>
+									moje kursy
 								</Button>
-							)}
-							{isAdmin && (
 								<Button
 									variant={
-										location.pathname === "/admin"
+										isActive("/library")
 											? "outline_border_active"
 											: "outline_border"
 									}
-									onClick={() => navigate("/admin")}
-									className='text-xs sm:text-sm'>
-									admin
+									onClick={() => navigate("/library")}
+									className='text-xs sm:text-sm whitespace-nowrap'>
+									biblioteka
 								</Button>
-							)}
-						</ButtonGroup>
-					</div>
+							</ButtonGroup>
+						</div>
+					)}
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
-							<div className='relative cursor-pointer'>
+							<div className='relative cursor-pointer flex-shrink-0'>
 								<Button variant='outline_primary' size='avatar'>
 									<img
 										className='h-10 w-10 sm:h-12 sm:w-12 lg:h-16 lg:w-16 rounded-full object-cover'
@@ -115,12 +100,12 @@ export function AuthenticatedHeader() {
 								</Button>
 								{/* Badge z rolą */}
 								<span
-									className={`absolute -bottom-1 -right-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${roleInfo.color}`}>
+									className={`absolute -bottom-1 -right-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap ${roleInfo.color}`}>
 									{roleInfo.label}
 								</span>
 							</div>
 						</DropdownMenuTrigger>
-						<DropdownMenuContent className='w-56' align='start'>
+						<DropdownMenuContent className='w-56' align='end'>
 							<DropdownMenuLabel>
 								<div>
 									{user?.firstName} {user?.lastName}
@@ -130,42 +115,49 @@ export function AuthenticatedHeader() {
 								</div>
 							</DropdownMenuLabel>
 							<DropdownMenuSeparator />
-							<DropdownMenuGroup>
-								<DropdownMenuItem onClick={() => openModal("profile")}>
-									Profil
-								</DropdownMenuItem>
-								<DropdownMenuItem onClick={() => navigate("/dashboard")}>
-									Moje kursy
-								</DropdownMenuItem>
-								<DropdownMenuItem onClick={() => navigate("/library")}>
-									Biblioteka kursów
-								</DropdownMenuItem>
-							</DropdownMenuGroup>
 
-							{/* Sekcja widoczna tylko dla instructora / admina */}
-							{isInstructor && (
-								<>
-									<DropdownMenuSeparator />
-									<DropdownMenuGroup>
-										<DropdownMenuLabel className='text-xs text-gray-400 font-normal'>
-											Zarządzanie
-										</DropdownMenuLabel>
-										<DropdownMenuItem onClick={() => navigate("/author")}>
-											Panel autora
-										</DropdownMenuItem>
-										{isAdmin && (
-											<DropdownMenuItem onClick={() => navigate("/admin")}>
-												Panel administratora
-											</DropdownMenuItem>
-										)}
-									</DropdownMenuGroup>
-								</>
+							{isAdmin && (
+								// Admin trafia bezpośrednio na panel administratora
+								<DropdownMenuGroup>
+									<DropdownMenuItem onClick={() => navigate("/admin")}>
+										Panel administratora
+									</DropdownMenuItem>
+								</DropdownMenuGroup>
 							)}
 
-							<DropdownMenuSeparator />
-							<DropdownMenuItem onClick={() => openModal("support")}>
-								Pomoc
-							</DropdownMenuItem>
+							{isInstructor && (
+								// Instruktor ma tylko panel autora + profil + pomoc — bez studenckich opcji
+								<DropdownMenuGroup>
+									<DropdownMenuItem onClick={() => navigate("/author")}>
+										Panel autora
+									</DropdownMenuItem>
+									<DropdownMenuItem onClick={() => openModal("profile")}>
+										Profil
+									</DropdownMenuItem>
+									<DropdownMenuItem onClick={() => openModal("support")}>
+										Pomoc
+									</DropdownMenuItem>
+								</DropdownMenuGroup>
+							)}
+
+							{isStudent && (
+								<DropdownMenuGroup>
+									<DropdownMenuItem onClick={() => openModal("profile")}>
+										Profil
+									</DropdownMenuItem>
+									<DropdownMenuItem onClick={() => navigate("/dashboard")}>
+										Moje kursy
+									</DropdownMenuItem>
+									<DropdownMenuItem onClick={() => navigate("/library")}>
+										Biblioteka kursów
+									</DropdownMenuItem>
+									<DropdownMenuSeparator />
+									<DropdownMenuItem onClick={() => openModal("support")}>
+										Pomoc
+									</DropdownMenuItem>
+								</DropdownMenuGroup>
+							)}
+
 							<DropdownMenuSeparator />
 							<DropdownMenuItem onClick={handleLogout} className='text-red-600'>
 								Wyloguj

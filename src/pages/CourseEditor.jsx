@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+﻿import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -20,154 +20,17 @@ import {
 	X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { coursesService, lessonsService } from "@/api/services";
 
-// Zamockowane kursy autora
-const mockCourses = {
-	1: {
-		id: 1,
-		title: "React.js - Tworzenie nowoczesnych aplikacji",
-		description:
-			"Kompleksowy kurs nauki React.js od podstaw do zaawansowanych technik. Dowiesz się jak tworzyć nowoczesne, skalowalne aplikacje webowe z użyciem React Hooks i Context API.",
-		thumbnail:
-			"https://images.unsplash.com/photo-1633356122544-f134324a6cee?w=800&h=450&fit=crop",
-		category: "Frontend",
-		level: "Początkujący",
-		price: "249",
-		lessons: [
-			{
-				id: 1,
-				type: "text",
-				title: "Wprowadzenie do React",
-				content:
-					"# React.js - Podstawy\n\nReact to biblioteka JavaScript stworzona przez Facebook do budowania interfejsów użytkownika. Jest to deklaratywny i efektywny sposób tworzenia interaktywnych aplikacji webowych.",
-				order: 1,
-				isExpanded: false,
-			},
-			{
-				id: 2,
-				type: "video",
-				title: "Instalacja i konfiguracja",
-				content: "https://www.youtube.com/embed/w7ejDZ8SWv8",
-				duration: 15,
-				order: 2,
-				isExpanded: false,
-			},
-			{
-				id: 3,
-				type: "quiz",
-				title: "Quiz: Podstawy React",
-				questions: [
-					{
-						id: 1,
-						question: "Co to jest React?",
-						options: [
-							"Biblioteka JavaScript",
-							"Framework PHP",
-							"Baza danych",
-							"System operacyjny",
-						],
-						correctAnswer: 0,
-					},
-					{
-						id: 2,
-						question: "Kto stworzył React?",
-						options: ["Google", "Facebook", "Microsoft", "Apple"],
-						correctAnswer: 1,
-					},
-				],
-				passingScore: 70,
-				order: 3,
-				isExpanded: false,
-			},
-		],
-	},
-	2: {
-		id: 2,
-		title: "Advanced TypeScript Patterns",
-		description:
-			"Zaawansowany kurs TypeScript dla zaznajomionych programistów. Poznaj wzorce projektowe, generyczne typy i zaawansowane techniki typowania.",
-		thumbnail:
-			"https://images.unsplash.com/photo-1579468118864-1b9ea3c0db4a?w=800&h=450&fit=crop",
-		category: "Programowanie",
-		level: "Zaawansowany",
-		price: "299",
-		lessons: [
-			{
-				id: 1,
-				type: "text",
-				title: "Generyczne typy",
-				content:
-					"# TypeScript Generics\n\nGeneryczne typy pozwalają na tworzenie komponenty, funkcji i klas, które mogą pracować z różnymi typami danych.",
-				order: 1,
-				isExpanded: false,
-			},
-			{
-				id: 2,
-				type: "video",
-				title: "Zaawansowane wzorce",
-				content: "https://www.youtube.com/embed/TSr6d2cevE0",
-				duration: 25,
-				order: 2,
-				isExpanded: false,
-			},
-		],
-	},
-	3: {
-		id: 3,
-		title: "Node.js i Express - Backend Development",
-		description:
-			"Naucz się tworzyć skalowalne aplikacje backendowe za pomocą Node.js i Express.js. Poznaj RESTful API, bazy danych i zaawansowane techniki.",
-		thumbnail:
-			"https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=800&h=450&fit=crop",
-		category: "Backend",
-		level: "Średniozaawansowany",
-		price: "249",
-		lessons: [
-			{
-				id: 1,
-				type: "text",
-				title: "Wprowadzenie do Node.js",
-				content:
-					"# Node.js Fundamentals\n\nNode.js to środowisko runtime JavaScript, które pozwala na uruchamianie JavaScript poza przeglądarką internetową.",
-				order: 1,
-				isExpanded: false,
-			},
-		],
-	},
-	4: {
-		id: 4,
-		title: "JavaScript ES6+ - Zaawansowane techniki",
-		description:
-			"Odkryj nowoczesne cechy JavaScript ES6 i nowszych wersji. Naucz się async/await, destructuring, spread operator i wiele innych.",
-		thumbnail:
-			"https://images.unsplash.com/photo-1607799279861-4dd421887fb3?w=800&h=450&fit=crop",
-		category: "Frontend",
-		level: "Średniozaawansowany",
-		price: "199",
-		lessons: [],
-	},
-	5: {
-		id: 5,
-		title: "Docker i Kubernetes dla programistów",
-		description:
-			"Kompleksowy kurs o konteneryzacji aplikacji. Naucz się Docker i Kubernetes - technologie, które transformują deployment aplikacji.",
-		thumbnail:
-			"https://images.unsplash.com/photo-1605745341112-85968b19335b?w=800&h=450&fit=crop",
-		category: "DevOps",
-		level: "Zaawansowany",
-		price: "299",
-		lessons: [
-			{
-				id: 1,
-				type: "text",
-				title: "Co to jest Docker?",
-				content:
-					"# Docker Introduction\n\nDocker to platforma do konteneryzacji aplikacji, która ułatwia deployment i skalowanie aplikacji.",
-				order: 1,
-				isExpanded: false,
-			},
-		],
-	},
+const EMPTY_COURSE = {
+	title: "",
+	description: "",
+	thumbnail: "",
+	category: "",
+	level: "Początkujący",
+	price: "",
+	lessons: [],
 };
 
 export function CourseEditor() {
@@ -175,29 +38,52 @@ export function CourseEditor() {
 	const navigate = useNavigate();
 	const isNewCourse = !courseId || courseId === "new";
 
-	// Załaduj kurs z mockowych danych jeśli edytujesz istniejący
-	const initialCourse = isNewCourse
-		? {
-				title: "",
-				description: "",
-				thumbnail: "",
-				category: "",
-				level: "Początkujący",
-				price: "",
-				lessons: [],
-		  }
-		: mockCourses[courseId] || {
-				title: "",
-				description: "",
-				thumbnail: "",
-				category: "",
-				level: "Początkujący",
-				price: "",
-				lessons: [],
-		  };
+	// Załaduj kurs z backendu jeśli edytujesz istniejący
+	const { data: existingCourse, isLoading: isLoadingCourse } = useQuery({
+		queryKey: ["courses", courseId],
+		queryFn: () => coursesService.getById(courseId).then(r => r.data),
+		enabled: !isNewCourse,
+	});
 
-	// Stan kursu
-	const [course, setCourse] = useState(initialCourse);
+	// Lekcje są w osobnym endpoincie — GET /courses/:id nie zwraca pola lessons
+	const { data: existingLessons, isLoading: isLoadingLessons } = useQuery({
+		queryKey: ["courses", courseId, "lessons"],
+		queryFn: () => lessonsService.getByCourse(courseId).then(r => r.data),
+		enabled: !isNewCourse,
+	});
+
+	const createMutation = useMutation({
+		mutationFn: courseData => coursesService.create(courseData),
+	});
+	const updateMutation = useMutation({
+		mutationFn: courseData => coursesService.update(courseId, courseData),
+	});
+
+	const queryClient = useQueryClient();
+
+	const updateLessonMutation = useMutation({
+		mutationFn: ({ lessonId, lessonData }) =>
+			lessonsService.update(courseId, lessonId, lessonData),
+	});
+	const deleteLessonMutation = useMutation({
+		mutationFn: lessonId => lessonsService.delete(courseId, lessonId),
+	});
+
+	// Stan kursu — startuje pusty, wypełniony przez useEffect gdy dane przyjdą z API
+	const [course, setCourse] = useState(EMPTY_COURSE);
+
+	useEffect(() => {
+		if (existingCourse && existingLessons) {
+			setCourse({
+				...EMPTY_COURSE,
+				...existingCourse,
+				lessons: existingLessons.map(lesson => ({
+					...lesson,
+					isExpanded: false,
+				})),
+			});
+		}
+	}, [existingCourse, existingLessons]);
 
 	const [isSaving, setIsSaving] = useState(false);
 
@@ -212,6 +98,7 @@ export function CourseEditor() {
 	const addLesson = type => {
 		const newLesson = {
 			id: Date.now(),
+			isLocalOnly: true, // jeszcze nie zapisana w backendzie
 			type: type,
 			title: "",
 			content: type === "video" ? "" : type === "text" ? "" : null,
@@ -238,15 +125,29 @@ export function CourseEditor() {
 		});
 	};
 
-	// Usuń lekcję
-	const deleteLesson = lessonId => {
-		if (confirm("Czy na pewno chcesz usunąć tę lekcję?")) {
-			setCourse({
-				...course,
-				lessons: course.lessons.filter(l => l.id !== lessonId),
-			});
-			toast.success("Lekcja usunięta");
+	// Usuń lekcję — natychmiastowo w backendzie, jeśli lekcja już tam istnieje
+	const deleteLesson = async lessonId => {
+		if (!confirm("Czy na pewno chcesz usunąć tę lekcję?")) return;
+
+		const lesson = course.lessons.find(l => l.id === lessonId);
+
+		if (lesson && !lesson.isLocalOnly && !isNewCourse) {
+			try {
+				await deleteLessonMutation.mutateAsync(lessonId);
+			} catch (error) {
+				toast.error(
+					"Nie udało się usunąć lekcji: " +
+						(error.response?.data?.message ?? error.message),
+				);
+				return;
+			}
 		}
+
+		setCourse(prev => ({
+			...prev,
+			lessons: prev.lessons.filter(l => l.id !== lessonId),
+		}));
+		toast.success("Lekcja usunięta");
 	};
 
 	// Zaktualizuj lekcję
@@ -254,7 +155,7 @@ export function CourseEditor() {
 		setCourse({
 			...course,
 			lessons: course.lessons.map(lesson =>
-				lesson.id === lessonId ? { ...lesson, [field]: value } : lesson
+				lesson.id === lessonId ? { ...lesson, [field]: value } : lesson,
 			),
 		});
 	};
@@ -276,8 +177,8 @@ export function CourseEditor() {
 									correctAnswer: 0,
 								},
 							],
-					  }
-					: lesson
+						}
+					: lesson,
 			),
 		});
 	};
@@ -290,10 +191,10 @@ export function CourseEditor() {
 					? {
 							...lesson,
 							questions: lesson.questions.map(q =>
-								q.id === questionId ? { ...q, [field]: value } : q
+								q.id === questionId ? { ...q, [field]: value } : q,
 							),
-					  }
-					: lesson
+						}
+					: lesson,
 			),
 		});
 	};
@@ -310,13 +211,13 @@ export function CourseEditor() {
 									? {
 											...q,
 											options: q.options.map((opt, idx) =>
-												idx === optionIndex ? value : opt
+												idx === optionIndex ? value : opt,
 											),
-									  }
-									: q
+										}
+									: q,
 							),
-					  }
-					: lesson
+						}
+					: lesson,
 			),
 		});
 	};
@@ -329,8 +230,8 @@ export function CourseEditor() {
 					? {
 							...lesson,
 							questions: lesson.questions.filter(q => q.id !== questionId),
-					  }
-					: lesson
+						}
+					: lesson,
 			),
 		});
 	};
@@ -342,7 +243,7 @@ export function CourseEditor() {
 			lessons: course.lessons.map(lesson =>
 				lesson.id === lessonId
 					? { ...lesson, isExpanded: !lesson.isExpanded }
-					: lesson
+					: lesson,
 			),
 		});
 	};
@@ -377,7 +278,7 @@ export function CourseEditor() {
 			return;
 		}
 
-		if (!course.description.trim()) {
+		if (!course.description?.trim()) {
 			toast.error("Wpisz opis kursu");
 			return;
 		}
@@ -388,7 +289,7 @@ export function CourseEditor() {
 		}
 
 		// Sprawdź czy wszystkie lekcje mają tytuł
-		const invalidLesson = course.lessons.find(l => !l.title.trim());
+		const invalidLesson = course.lessons.find(l => !l.title?.trim());
 		if (invalidLesson) {
 			toast.error("Wszystkie lekcje muszą mieć tytuł");
 			return;
@@ -396,7 +297,7 @@ export function CourseEditor() {
 
 		// Walidacja dla video i text
 		const invalidVideoOrText = course.lessons.find(
-			l => (l.type === "video" || l.type === "text") && !l.content.trim()
+			l => (l.type === "video" || l.type === "text") && !l.content?.trim(),
 		);
 		if (invalidVideoOrText) {
 			toast.error("Wszystkie filmy i plansze muszą mieć zawartość");
@@ -410,8 +311,8 @@ export function CourseEditor() {
 				(!l.questions ||
 					l.questions.length === 0 ||
 					l.questions.some(
-						q => !q.question.trim() || q.options.some(opt => !opt.trim())
-					))
+						q => !q.question.trim() || q.options.some(opt => !opt.trim()),
+					)),
 		);
 		if (invalidQuiz) {
 			toast.error("Wszystkie quizy muszą mieć pytania z uzupełnionymi opcjami");
@@ -421,17 +322,58 @@ export function CourseEditor() {
 		setIsSaving(true);
 
 		try {
-			// API call
-			await new Promise(resolve => setTimeout(resolve, 1500));
-			toast.success(isNewCourse ? "Kurs utworzony!" : "Zmiany zapisane!");
+			// Metadane kursu nie zawierają lessons — backend ma osobne endpointy na lekcje
+			const { lessons, ...courseMetadata } = course;
+
+			if (isNewCourse) {
+				const createdResponse =
+					await createMutation.mutateAsync(courseMetadata);
+				const createdCourseId = createdResponse.data.id;
+				// Wszystkie lekcje nowego kursu są jeszcze tylko lokalne — zapisujemy je po kolei
+				for (const lesson of lessons) {
+					// eslint-disable-next-line no-unused-vars
+					const { id, isLocalOnly, isExpanded, ...lessonData } = lesson;
+					await lessonsService.create(createdCourseId, lessonData);
+				}
+				toast.success("Kurs utworzony!");
+			} else {
+				await updateMutation.mutateAsync(courseMetadata);
+
+				// Nowe lekcje (dodane w tej sesji edycji) → POST, istniejące → PUT
+				for (const lesson of lessons) {
+					// eslint-disable-next-line no-unused-vars
+					const { id, isLocalOnly, isExpanded, ...lessonData } = lesson;
+					if (isLocalOnly) {
+						await lessonsService.create(courseId, lessonData);
+					} else {
+						await updateLessonMutation.mutateAsync({
+							lessonId: id,
+							lessonData,
+						});
+					}
+				}
+				toast.success("Zmiany zapisane!");
+			}
+
+			queryClient.invalidateQueries({ queryKey: ["courses"] });
 			navigate("/author");
 		} catch (error) {
-			toast.error("Nie udało się zapisać kursu");
-			console.error(error);
+			toast.error(
+				"Nie udało się zapisać kursu: " +
+					(error.response?.data?.message ?? error.message),
+			);
 		} finally {
 			setIsSaving(false);
 		}
 	};
+
+	if (isLoadingCourse || isLoadingLessons) {
+		return (
+			<div className='flex items-center justify-center py-32'>
+				<div className='animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600' />
+			</div>
+		);
+	}
 
 	return (
 		<div className='container mx-auto px-4 py-6 md:p-8 max-w-5xl space-y-6'>
@@ -655,8 +597,13 @@ export function CourseEditor() {
 				) : (
 					<div className='space-y-3'>
 						{course.lessons.map((lesson, index) => {
-							const LessonIcon = lessonTypes[lesson.type].icon;
-							const iconColor = lessonTypes[lesson.type].color;
+							const typeInfo = lessonTypes[lesson.type] ?? {
+								label: lesson.type,
+								icon: FileText,
+								color: "gray",
+							};
+							const LessonIcon = typeInfo.icon;
+							const iconColor = typeInfo.color;
 
 							return (
 								<Card key={lesson.id} className='overflow-hidden'>
@@ -678,7 +625,7 @@ export function CourseEditor() {
 												{lesson.title || `Lekcja ${index + 1} (bez tytułu)`}
 											</p>
 											<p className='text-xs text-gray-500'>
-												{lessonTypes[lesson.type].label}
+												{typeInfo.label}
 												{lesson.type === "video" && lesson.duration > 0 && (
 													<> • {lesson.duration} min</>
 												)}
@@ -724,7 +671,7 @@ export function CourseEditor() {
 																updateLesson(
 																	lesson.id,
 																	"content",
-																	e.target.value
+																	e.target.value,
 																)
 															}
 														/>
@@ -743,7 +690,7 @@ export function CourseEditor() {
 																updateLesson(
 																	lesson.id,
 																	"duration",
-																	parseInt(e.target.value) || 0
+																	parseInt(e.target.value) || 0,
 																)
 															}
 														/>
@@ -784,7 +731,7 @@ export function CourseEditor() {
 																updateLesson(
 																	lesson.id,
 																	"passingScore",
-																	parseInt(e.target.value) || 70
+																	parseInt(e.target.value) || 70,
 																)
 															}
 														/>
@@ -818,7 +765,7 @@ export function CourseEditor() {
 																					onClick={() =>
 																						deleteQuestion(
 																							lesson.id,
-																							question.id
+																							question.id,
 																						)
 																					}>
 																					<X className='h-4 w-4' />
@@ -834,7 +781,7 @@ export function CourseEditor() {
 																					lesson.id,
 																					question.id,
 																					"question",
-																					e.target.value
+																					e.target.value,
 																				)
 																			}
 																		/>
@@ -859,14 +806,14 @@ export function CourseEditor() {
 																								lesson.id,
 																								question.id,
 																								"correctAnswer",
-																								optIndex
+																								optIndex,
 																							)
 																						}
 																						className='flex-shrink-0'
 																					/>
 																					<Input
 																						placeholder={`Odpowiedź ${String.fromCharCode(
-																							65 + optIndex
+																							65 + optIndex,
 																						)}`}
 																						value={option}
 																						onChange={e =>
@@ -874,12 +821,12 @@ export function CourseEditor() {
 																								lesson.id,
 																								question.id,
 																								optIndex,
-																								e.target.value
+																								e.target.value,
 																							)
 																						}
 																					/>
 																				</div>
-																			)
+																			),
 																		)}
 																		<p className='text-xs text-gray-500'>
 																			Zaznacz poprawną odpowiedź

@@ -1,8 +1,10 @@
 ﻿import { useState } from "react";
-import { useNavigate, useParams, useLocation } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { coursesService, lessonsService } from "@/api/services";
 import {
 	ArrowLeft,
 	Play,
@@ -10,103 +12,44 @@ import {
 	ChevronRight,
 	Clock,
 	BookOpen,
-	Star,
-	Users,
-	CheckCircle,
-	Lock,
+	HelpCircle,
+	ClipboardList,
+	Terminal,
 } from "lucide-react";
+
+const LESSON_ICONS = {
+	video: Play,
+	text: FileText,
+	quiz: HelpCircle,
+	assignment: ClipboardList,
+	codelab: Terminal,
+};
+
+const LESSON_LABELS = {
+	video: "Lekcja wideo",
+	text: "Plansza tekstowa",
+	quiz: "Quiz",
+	assignment: "Zadanie",
+	codelab: "Codelab",
+};
 
 export function CoursePreviewPage() {
 	const { courseId } = useParams();
 	const navigate = useNavigate();
-	const location = useLocation();
 
-	// Przykładowe dane kursu
-	const course = {
-		id: courseId,
-		title: "React.js - Tworzenie nowoczesnych aplikacji",
-		description:
-			"Kompletny przewodnik po React.js. Nauczysz się tworzyć nowoczesne aplikacje webowe, zrozumiesz Hooks, Context API, React Router i najlepsze praktyki używane w przemyśle.",
-		thumbnail:
-			"https://images.unsplash.com/photo-1633356122544-f134324a6cee?w=800&h=450&fit=crop",
-		instructor: "Anna Nowak",
-		instructorAvatar: "https://i.pravatar.cc/150?img=5",
-		category: "Frontend",
-		level: "Zaawansowany",
-		price: 249,
-		rating: 4.9,
-		reviewsCount: 213,
-		studentsCount: 847,
-		totalDuration: 540, // minuty
-		lessons: [
-			{
-				id: 1,
-				type: "video",
-				title: "Wprowadzenie do React",
-				content: "https://youtube.com/watch?v=...",
-				duration: 15,
-				order: 1,
-			},
-			{
-				id: 2,
-				type: "video",
-				title: "Instalacja i konfiguracja",
-				content: "https://youtube.com/watch?v=...",
-				duration: 20,
-				order: 2,
-			},
-			{
-				id: 3,
-				type: "text",
-				title: "Czym jest JSX?",
-				content:
-					"JSX to rozszerzenie składni JavaScript, które pozwala pisać kod przypominający HTML wewnątrz plików JavaScript. Jest to podstawowa koncepcja w React...",
-				order: 3,
-			},
-			{
-				id: 4,
-				type: "video",
-				title: "Twój pierwszy komponent",
-				content: "https://youtube.com/watch?v=...",
-				duration: 25,
-				order: 4,
-			},
-			{
-				id: 5,
-				type: "video",
-				title: "Props i State",
-				content: "https://youtube.com/watch?v=...",
-				duration: 30,
-				order: 5,
-			},
-			{
-				id: 6,
-				type: "text",
-				title: "Różnica między Props a State",
-				content:
-					"Props (properties) to dane przekazywane do komponentu z zewnątrz, podczas gdy State to wewnętrzny stan komponentu...",
-				order: 6,
-			},
-			{
-				id: 7,
-				type: "video",
-				title: "Hooks - useState",
-				content: "https://youtube.com/watch?v=...",
-				duration: 35,
-				order: 7,
-			},
-			{
-				id: 8,
-				type: "video",
-				title: "Hooks - useEffect",
-				content: "https://youtube.com/watch?v=...",
-				duration: 40,
-				order: 8,
-			},
-		],
-	};
+	const { data: course, isLoading: courseLoading } = useQuery({
+		queryKey: ["courses", courseId],
+		queryFn: () => coursesService.getById(courseId).then(r => r.data),
+	});
 
-	const [selectedLesson, setSelectedLesson] = useState(course.lessons[0]);
+	const { data: lessons = [], isLoading: lessonsLoading } = useQuery({
+		queryKey: ["courses", courseId, "lessons"],
+		queryFn: () => lessonsService.getByCourse(courseId).then(r => r.data),
+	});
+
+	const [selectedLessonId, setSelectedLessonId] = useState(null);
+	const selectedLesson =
+		lessons.find(l => l.id === selectedLessonId) ?? lessons[0] ?? null;
 
 	const formatDuration = minutes => {
 		const hours = Math.floor(minutes / 60);
@@ -114,13 +57,63 @@ export function CoursePreviewPage() {
 		return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
 	};
 
-	const backNavigation = () => {
-		navigate(-1);
-	};
+	if (courseLoading || lessonsLoading) {
+		return (
+			<div className='flex items-center justify-center py-32'>
+				<div className='animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600' />
+			</div>
+		);
+	}
 
-	const totalLessons = course.lessons.length;
-	const videoLessons = course.lessons.filter(l => l.type === "video").length;
-	const textLessons = course.lessons.filter(l => l.type === "text").length;
+	if (!course) {
+		return (
+			<div className='flex items-center justify-center py-32 text-gray-500'>
+				Kurs nie został znaleziony.
+			</div>
+		);
+	}
+
+	if (!selectedLesson) {
+		return (
+			<div className='coursePreview min-h-screen bg-gray-50'>
+				<div className='bg-white border-b sticky top-0 z-10'>
+					<div className='container mx-auto px-8 py-4'>
+						<div className='flex items-center justify-between'>
+							<div>
+								<h1 className='text-xl font-bold text-gray-900'>
+									Podgląd kursu
+								</h1>
+								<p className='text-sm text-gray-600'>{course.title}</p>
+							</div>
+							<Button
+								variant='outline_border'
+								size='md'
+								onClick={() => navigate(-1)}>
+								<ArrowLeft className='h-4 w-4 mr-2' />
+								Powrót
+							</Button>
+						</div>
+					</div>
+				</div>
+				<div className='flex items-center justify-center py-32 text-gray-500'>
+					Ten kurs nie ma jeszcze żadnych lekcji. Dodaj lekcje w edytorze, aby
+					zobaczyć podgląd.
+				</div>
+			</div>
+		);
+	}
+
+	const totalLessons = lessons.length;
+	const videoLessons = lessons.filter(l => l.type === "video").length;
+	const textLessons = lessons.filter(l => l.type === "text").length;
+	const totalDuration = lessons.reduce((sum, l) => sum + (l.duration ?? 0), 0);
+
+	const currentIndex = lessons.findIndex(l => l.id === selectedLesson.id);
+	const prevLesson = currentIndex > 0 ? lessons[currentIndex - 1] : null;
+	const nextLesson =
+		currentIndex < lessons.length - 1 ? lessons[currentIndex + 1] : null;
+
+	const SelectedIcon = LESSON_ICONS[selectedLesson.type] ?? FileText;
 
 	return (
 		<div className='coursePreview min-h-screen bg-gray-50'>
@@ -139,8 +132,7 @@ export function CoursePreviewPage() {
 						<Button
 							variant='outline_border'
 							size='md'
-							// onClick={() => navigate("/author")}
-							onClick={backNavigation}>
+							onClick={() => navigate(-1)}>
 							<ArrowLeft className='h-4 w-4 mr-2' />
 							Powrót
 						</Button>
@@ -152,17 +144,17 @@ export function CoursePreviewPage() {
 				<div className='grid grid-cols-1 lg:grid-cols-3 gap-6'>
 					{/* Główna zawartość - Player */}
 					<div className='lg:col-span-2 space-y-6'>
-						{/* Player / Content Display */}
 						<Card className='overflow-hidden'>
 							{selectedLesson.type === "video" ? (
 								<>
-									{/* Video Player */}
 									<div className='aspect-video bg-gray-900 flex items-center justify-center relative'>
-										<img
-											src={course.thumbnail}
-											alt='Video thumbnail'
-											className='w-full h-full object-cover opacity-50'
-										/>
+										{course.thumbnail && (
+											<img
+												src={course.thumbnail}
+												alt='Video thumbnail'
+												className='w-full h-full object-cover opacity-50'
+											/>
+										)}
 										<div className='absolute inset-0 flex items-center justify-center'>
 											<div className='text-center'>
 												<div className='bg-blue-600 rounded-full p-6 mx-auto mb-4 inline-flex'>
@@ -172,46 +164,42 @@ export function CoursePreviewPage() {
 													{selectedLesson.title}
 												</p>
 												<p className='text-gray-300 text-sm'>
-													Kliknij aby odtworzyć
+													Podgląd materiału wideo
 												</p>
 											</div>
 										</div>
 									</div>
-									{/* Video Controls Bar */}
 									<div className='bg-gray-100 p-4 border-t'>
 										<div className='flex items-center justify-between text-sm text-gray-600'>
-											<span>0:00 / {selectedLesson.duration}:00</span>
+											<span>0:00 / {selectedLesson.duration ?? 0}:00</span>
 											<div className='flex items-center gap-2'>
 												<Clock className='h-4 w-4' />
-												<span>{selectedLesson.duration} min</span>
+												<span>{selectedLesson.duration ?? 0} min</span>
 											</div>
 										</div>
 									</div>
 								</>
 							) : (
-								<>
-									{/* Text Content Display */}
-									<div className='p-8 bg-white min-h-[400px]'>
-										<div className='flex items-center gap-3 mb-6'>
-											<div className='p-3 rounded-lg bg-purple-100'>
-												<FileText className='h-6 w-6 text-purple-600' />
-											</div>
-											<div>
-												<h2 className='text-2xl font-bold text-gray-900'>
-													{selectedLesson.title}
-												</h2>
-												<p className='text-sm text-gray-600'>
-													Plansza tekstowa
-												</p>
-											</div>
+								<div className='p-8 bg-white min-h-[400px]'>
+									<div className='flex items-center gap-3 mb-6'>
+										<div className='p-3 rounded-lg bg-purple-100'>
+											<SelectedIcon className='h-6 w-6 text-purple-600' />
 										</div>
-										<div className='prose prose-lg max-w-none'>
-											<p className='text-gray-700 leading-relaxed whitespace-pre-wrap'>
-												{selectedLesson.content}
+										<div>
+											<h2 className='text-2xl font-bold text-gray-900'>
+												{selectedLesson.title}
+											</h2>
+											<p className='text-sm text-gray-600'>
+												{LESSON_LABELS[selectedLesson.type] ?? "Lekcja"}
 											</p>
 										</div>
 									</div>
-								</>
+									<div className='prose prose-lg max-w-none'>
+										<p className='text-gray-700 leading-relaxed whitespace-pre-wrap'>
+											{selectedLesson.content || "Brak treści dla tej lekcji."}
+										</p>
+									</div>
+								</div>
 							)}
 						</Card>
 
@@ -229,41 +217,36 @@ export function CoursePreviewPage() {
 										</div>
 										<div className='flex items-center gap-1'>
 											<Clock className='h-4 w-4' />
-											<span>{selectedLesson.duration} min</span>
+											<span>{selectedLesson.duration ?? 0} min</span>
 										</div>
 									</>
 								) : (
 									<div className='flex items-center gap-1'>
-										<FileText className='h-4 w-4' />
-										<span>Plansza tekstowa</span>
+										<SelectedIcon className='h-4 w-4' />
+										<span>
+											{LESSON_LABELS[selectedLesson.type] ?? "Lekcja"}
+										</span>
 									</div>
 								)}
 							</div>
 
-							{/* Navigation Buttons */}
 							<div className='flex gap-3 pt-4 border-t'>
 								<Button
 									variant='outline'
 									className='flex-1'
-									disabled={selectedLesson.order === 1}
-									onClick={() => {
-										const prevLesson = course.lessons.find(
-											l => l.order === selectedLesson.order - 1
-										);
-										if (prevLesson) setSelectedLesson(prevLesson);
-									}}>
+									disabled={!prevLesson}
+									onClick={() =>
+										prevLesson && setSelectedLessonId(prevLesson.id)
+									}>
 									← Poprzednia lekcja
 								</Button>
 								<Button
 									variant='default'
 									className='flex-1 bg-blue-600 hover:bg-blue-700'
-									disabled={selectedLesson.order === course.lessons.length}
-									onClick={() => {
-										const nextLesson = course.lessons.find(
-											l => l.order === selectedLesson.order + 1
-										);
-										if (nextLesson) setSelectedLesson(nextLesson);
-									}}>
+									disabled={!nextLesson}
+									onClick={() =>
+										nextLesson && setSelectedLessonId(nextLesson.id)
+									}>
 									Następna lekcja →
 								</Button>
 							</div>
@@ -303,7 +286,7 @@ export function CoursePreviewPage() {
 								<div className='text-center'>
 									<Clock className='h-6 w-6 text-orange-600 mx-auto mb-2' />
 									<p className='text-2xl font-bold text-gray-900'>
-										{formatDuration(course.totalDuration)}
+										{formatDuration(totalDuration)}
 									</p>
 									<p className='text-xs text-gray-600'>Treści</p>
 								</div>
@@ -317,71 +300,62 @@ export function CoursePreviewPage() {
 							<div className='p-4 border-b bg-gray-50'>
 								<h3 className='font-semibold text-gray-900'>Zawartość kursu</h3>
 								<p className='text-sm text-gray-600'>
-									{totalLessons} lekcji • {formatDuration(course.totalDuration)}
+									{totalLessons} lekcji • {formatDuration(totalDuration)}
 								</p>
 							</div>
 
-							{/* Lista lekcji */}
 							<div className='max-h-[600px] overflow-y-auto'>
-								{course.lessons.map((lesson, index) => {
+								{lessons.map((lesson, index) => {
 									const isActive = selectedLesson.id === lesson.id;
-									const Icon = lesson.type === "video" ? Play : FileText;
+									const Icon = LESSON_ICONS[lesson.type] ?? FileText;
 
 									return (
 										<button
 											key={lesson.id}
-											onClick={() => setSelectedLesson(lesson)}
-											className={`
-												w-full text-left p-4 border-b transition-colors
-												${
-													isActive
-														? "bg-blue-50 border-l-4 border-l-blue-600"
-														: "hover:bg-gray-50 border-l-4 border-l-transparent"
-												}
-											`}>
+											onClick={() => setSelectedLessonId(lesson.id)}
+											className={`w-full text-left p-4 border-b transition-colors ${
+												isActive
+													? "bg-blue-50 border-l-4 border-l-blue-600"
+													: "hover:bg-gray-50 border-l-4 border-l-transparent"
+											}`}>
 											<div className='flex items-start gap-3'>
 												<div
-													className={`
-													p-2 rounded flex-shrink-0
-													${
+													className={`p-2 rounded flex-shrink-0 ${
 														isActive
 															? lesson.type === "video"
 																? "bg-blue-100"
 																: "bg-purple-100"
 															: "bg-gray-100"
-													}
-												`}>
+													}`}>
 													<Icon
-														className={`
-														h-4 w-4
-														${
+														className={`h-4 w-4 ${
 															isActive
 																? lesson.type === "video"
 																	? "text-blue-600"
 																	: "text-purple-600"
 																: "text-gray-600"
-														}
-													`}
+														}`}
 													/>
 												</div>
 												<div className='flex-1 min-w-0'>
 													<p
-														className={`
-														text-sm font-medium mb-1
-														${isActive ? "text-blue-600" : "text-gray-900"}
-													`}>
+														className={`text-sm font-medium mb-1 ${
+															isActive ? "text-blue-600" : "text-gray-900"
+														}`}>
 														{index + 1}. {lesson.title}
 													</p>
 													<div className='flex items-center gap-2 text-xs text-gray-600'>
 														{lesson.type === "video" ? (
 															<>
 																<Play className='h-3 w-3' />
-																<span>{lesson.duration} min</span>
+																<span>{lesson.duration ?? 0} min</span>
 															</>
 														) : (
 															<>
-																<FileText className='h-3 w-3' />
-																<span>Tekst</span>
+																<Icon className='h-3 w-3' />
+																<span>
+																	{LESSON_LABELS[lesson.type] ?? "Lekcja"}
+																</span>
 															</>
 														)}
 													</div>
@@ -395,15 +369,14 @@ export function CoursePreviewPage() {
 								})}
 							</div>
 
-							{/* Course Info Footer */}
 							<div className='p-4 border-t bg-gray-50 space-y-3'>
 								<div className='flex items-center justify-between text-sm'>
 									<span className='text-gray-600'>Kategoria:</span>
-									<Badge variant='secondary'>{course.category}</Badge>
+									<Badge variant='secondary'>{course.category ?? "—"}</Badge>
 								</div>
 								<div className='flex items-center justify-between text-sm'>
 									<span className='text-gray-600'>Poziom:</span>
-									<Badge variant='secondary'>{course.level}</Badge>
+									<Badge variant='secondary'>{course.level ?? "—"}</Badge>
 								</div>
 								<div className='flex items-center justify-between text-sm'>
 									<span className='text-gray-600'>Cena:</span>

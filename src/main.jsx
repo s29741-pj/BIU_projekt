@@ -6,7 +6,7 @@ import "./index.css";
 import "./App.css";
 import "./styles/main.scss";
 import App from "./App.jsx";
-import { AuthProvider } from "./context/AuthProvider.jsx";
+import { AuthProvider } from "./context";
 
 const queryClient = new QueryClient({
 	defaultOptions: {
@@ -18,12 +18,11 @@ const queryClient = new QueryClient({
 });
 
 async function bootstrap() {
-	if (import.meta.env.DEV) {
-		const { worker } = await import("./mocks/browser");
-		await worker.start({
-			onUnhandledRequest: "warn",
-		});
-	}
+	// MSW 
+	// if (import.meta.env.DEV) {
+	// 	const { worker } = await import("./mocks/browser");
+	// 	await worker.start({ onUnhandledRequest: "warn" });
+	// }
 
 	createRoot(document.getElementById("root")).render(
 		<StrictMode>
@@ -33,7 +32,7 @@ async function bootstrap() {
 				</AuthProvider>
 				<ReactQueryDevtools initialIsOpen={false} />
 			</QueryClientProvider>
-		</StrictMode>,
+		</StrictMode>
 	);
 }
 
